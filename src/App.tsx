@@ -465,14 +465,13 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-6 py-5 space-y-6">
-        {view === 'finder' ? (
+      <main className="flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-6 py-5">
+        <div className={view === 'finder' ? 'block' : 'hidden'}>
           <StrategyFinderView
             lang={lang}
             defaultSymbol={symbol}
             defaultTimeframe={timeframe}
-            candleLimit={candleLimit}
-            onCandleLimitChange={setCandleLimit}
+            defaultCandleLimit={candleLimit}
             initialCapital={initialCapital}
             feePct={feePct}
             onFeePctChange={setFeePct}
@@ -481,7 +480,9 @@ export default function App() {
             onApplyAndBacktest={handleApplyAndBacktest}
             onSaveStrategy={handleSaveToLibrary}
           />
-        ) : view === 'live' ? (
+        </div>
+
+        {view === 'live' ? (
           <LiveTestView
             lang={lang}
             isDark={isDark}
@@ -493,7 +494,7 @@ export default function App() {
             onOpenNewModal={() => setLiveTestModalOpen(true)}
             onOpenInBacktest={handleOpenLiveSessionInBacktest}
           />
-        ) : (
+        ) : view === 'backtest' ? (
           <div className="space-y-3">
             {/* UNIFIED BACKTEST WORKBENCH */}
             <section className="border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-[#111824] overflow-hidden">
@@ -1009,7 +1010,7 @@ export default function App() {
               onDeleteSaved={handleDeleteSaved}
             />
           </div>
-        )}
+        ) : null}
       </main>
 
       {/* Dialogs */}

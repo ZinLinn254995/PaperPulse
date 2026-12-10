@@ -39,8 +39,7 @@ interface StrategyFinderViewProps {
   lang: AppLang;
   defaultSymbol: string;
   defaultTimeframe: Timeframe;
-  candleLimit: number;
-  onCandleLimitChange: (limit: number) => void;
+  defaultCandleLimit: number;
   initialCapital: number;
   feePct: number;
   onFeePctChange: (feePct: number) => void;
@@ -119,8 +118,7 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
   lang,
   defaultSymbol,
   defaultTimeframe,
-  candleLimit,
-  onCandleLimitChange,
+  defaultCandleLimit,
   initialCapital,
   feePct,
   onFeePctChange,
@@ -131,6 +129,7 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
 }) => {
   const [discoverSymbol, setDiscoverSymbol] = useState<string>(defaultSymbol);
   const [discoverTimeframe, setDiscoverTimeframe] = useState<Timeframe>(defaultTimeframe);
+  const [discoverLimit, setDiscoverLimit] = useState<number>(defaultCandleLimit);
   const [feeInput, setFeeInput] = useState<string>(String(feePct));
   const [slipInput, setSlipInput] = useState<string>(String(slippagePct));
   const [candles, setCandles] = useState<Candle[]>([]);
@@ -162,7 +161,7 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchMarketKlines(discoverSymbol, discoverTimeframe, candleLimit);
+      const res = await fetchMarketKlines(discoverSymbol, discoverTimeframe, discoverLimit);
       setCandles(res.candles);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load market candles.');
@@ -170,7 +169,7 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [discoverSymbol, discoverTimeframe, candleLimit]);
+  }, [discoverSymbol, discoverTimeframe, discoverLimit]);
 
   useEffect(() => {
     loadCandles();
@@ -280,9 +279,9 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
 
           {/* Candle Range & Live Calculated Duration */}
           <CandleRangeControl
-            value={candleLimit}
+            value={discoverLimit}
             timeframe={discoverTimeframe}
-            onChange={onCandleLimitChange}
+            onChange={setDiscoverLimit}
           />
         </div>
 
@@ -465,8 +464,8 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
           <Loader2 className="w-4 h-4 animate-spin text-blue-500" />
           <span>
             Scanning & validating {formatPairLabel(discoverSymbol)} ({discoverTimeframe} ·{' '}
-            {candleLimit.toLocaleString()} bars ·{' '}
-            {formatCandleDuration(candleLimit, discoverTimeframe)}, 70/30 OOS)...
+            {discoverLimit.toLocaleString()} bars ·{' '}
+            {formatCandleDuration(discoverLimit, discoverTimeframe)}, 70/30 OOS)...
           </span>
         </div>
       ) : candles.length < 40 ? (
@@ -586,7 +585,7 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
                           onApplyAndBacktest(
                             item.config,
                             JSON.stringify(item.config, null, 2),
-                            candleLimit
+                            discoverLimit
                           )
                         }
                         className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-md bg-blue-600/10 hover:bg-blue-600 text-blue-600 dark:text-blue-400 hover:text-white border border-blue-600/20 hover:border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
@@ -801,7 +800,7 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
                               onApplyAndBacktest(
                                 item.config,
                                 JSON.stringify(item.config, null, 2),
-                                candleLimit
+                                discoverLimit
                               )
                             }
                             className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-md bg-blue-600/10 hover:bg-blue-600 text-blue-600 dark:text-blue-400 hover:text-white border border-blue-600/20 hover:border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
