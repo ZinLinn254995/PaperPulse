@@ -10,13 +10,11 @@ import {
   Compass,
   Copy,
   Eye,
-  Menu,
   Moon,
   Play,
   RefreshCw,
   SlidersHorizontal,
   Sun,
-  X,
 } from 'lucide-react';
 import type {
   AppLang,
@@ -83,7 +81,6 @@ export default function App() {
   const presets = useMemo(() => getPresetSavedStrategies(), []);
 
   const [view, setView] = useState<AppView>('finder');
-  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
 
   const lang: AppLang = 'en';
 
@@ -166,16 +163,6 @@ export default function App() {
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
   }, [settingsOpen]);
-
-  // Close drawer on Escape
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrawerOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [drawerOpen]);
 
   // Sync theme & storage
   useEffect(() => {
@@ -367,135 +354,115 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#0B111A] text-slate-900 dark:text-slate-100">
-      {/* Clean Header: Drawer Menu + Brand on Left, Strategy Actions on Right */}
-      <header className="h-14 px-4 sm:px-6 border-b border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#0F1622] flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            className="h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-            aria-label="Open menu"
-          >
-            <Menu className="w-4 h-4" />
-          </button>
+      {/* Sticky Always-Visible Navigation Bar */}
+      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800/90 bg-white/95 dark:bg-[#0F1622]/95 backdrop-blur-md shrink-0">
+        <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 h-12 md:h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-5 min-w-0 h-full">
+            <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
+              PaperPulse
+            </span>
 
-          <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
-            PaperPulse
-          </span>
+            {/* Desktop Inline Navigation */}
+            <nav
+              aria-label="Primary navigation"
+              className="hidden md:flex items-center gap-1 h-full"
+            >
+              {(
+                [
+                  { id: 'finder', label: t(lang, 'strategyFinder'), icon: Compass },
+                  { id: 'backtest', label: t(lang, 'backtestPage'), icon: BarChart3 },
+                  { id: 'live', label: t(lang, 'liveTestPage'), icon: Activity },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => {
+                const active = view === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setView(id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative h-full inline-flex items-center gap-2 px-3 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'text-blue-600 dark:text-blue-400 font-semibold'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{label}</span>
+                    {id === 'live' && runningLiveCount > 0 && (
+                      <span className="text-[11px] font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                        ({runningLiveCount})
+                      </span>
+                    )}
+                    {active && (
+                      <span
+                        className="absolute inset-x-2 bottom-0 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-t-full"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
 
-          <span className="text-slate-300 dark:text-slate-700 hidden sm:inline" aria-hidden="true">
-            /
-          </span>
-
-          <span className="text-xs font-medium text-slate-500 hidden sm:inline whitespace-nowrap">
-            {view === 'backtest'
-              ? t(lang, 'backtestPage')
-              : view === 'finder'
-                ? t(lang, 'strategyFinder')
-                : t(lang, 'liveTestPage')}
-          </span>
+          {/* Right Action Controls */}
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
+            <button
+              type="button"
+              onClick={() => setIsDark((d) => !d)}
+              className="h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              aria-label="Toggle theme"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
 
-        {/* Clean Action Controls */}
-        <div className="flex items-center gap-2 shrink-0">
-          <PWAInstallButton />
-          <button
-            type="button"
-            onClick={() => setIsDark((d) => !d)}
-            className="h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            aria-label="Toggle theme"
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-        </div>
-      </header>
-
-      {/* Slide-Over Navigation Drawer */}
-      {drawerOpen && (
-        <div
-          className="fixed inset-0 z-50 flex bg-slate-950/60"
-          onClick={() => setDrawerOpen(false)}
+        {/* Mobile Always-Visible Tab Row */}
+        <nav
+          aria-label="Primary navigation"
+          className="md:hidden grid grid-cols-3 border-t border-slate-200/80 dark:border-slate-800/80 h-10"
         >
-          <aside
-            onClick={(e) => e.stopPropagation()}
-            className="w-64 max-w-[80vw] h-full bg-white dark:bg-[#0F1622] border-r border-slate-200 dark:border-slate-800 flex flex-col"
-          >
-            <div className="h-14 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <span className="text-base font-bold tracking-tight">PaperPulse</span>
+          {(
+            [
+              { id: 'finder', label: t(lang, 'strategyFinder'), icon: Compass },
+              { id: 'backtest', label: t(lang, 'backtestPage'), icon: BarChart3 },
+              { id: 'live', label: t(lang, 'liveTestPage'), icon: Activity },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => {
+            const active = view === id;
+            return (
               <button
+                key={id}
                 type="button"
-                onClick={() => setDrawerOpen(false)}
-                className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
-                aria-label="Close menu"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <nav className="flex-1 p-3 space-y-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setView('finder');
-                  setDrawerOpen(false);
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
-                  view === 'finder'
-                    ? 'bg-blue-600/10 text-blue-600 dark:text-blue-400'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
+                onClick={() => setView(id)}
+                aria-current={active ? 'page' : undefined}
+                className={`relative inline-flex items-center justify-center gap-1.5 px-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'text-blue-600 dark:text-blue-400 font-semibold'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
-                <span className="flex items-center gap-2.5">
-                  <Compass className="w-4 h-4" />
-                  {t(lang, 'strategyFinder')}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setView('backtest');
-                  setDrawerOpen(false);
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
-                  view === 'backtest'
-                    ? 'bg-blue-600/10 text-blue-600 dark:text-blue-400'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <BarChart3 className="w-4 h-4" />
-                  {t(lang, 'backtestPage')}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setView('live');
-                  setDrawerOpen(false);
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
-                  view === 'live'
-                    ? 'bg-blue-600/10 text-blue-600 dark:text-blue-400'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <Activity className="w-4 h-4" />
-                  {t(lang, 'liveTestPage')}
-                </span>
-                {runningLiveCount > 0 && (
-                  <span className="text-xs font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{label}</span>
+                {id === 'live' && runningLiveCount > 0 && (
+                  <span className="text-[10px] font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
                     {runningLiveCount}
                   </span>
                 )}
+                {active && (
+                  <span
+                    className="absolute inset-x-3 bottom-0 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-t-full"
+                    aria-hidden="true"
+                  />
+                )}
               </button>
-
-            </nav>
-          </aside>
-        </div>
-      )}
+            );
+          })}
+        </nav>
+      </header>
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-6 py-5 space-y-6">
