@@ -105,7 +105,8 @@ async function readJsonSafe<T>(res: Response, label: string): Promise<T> {
 export async function fetchMarketKlines(
   symbol: string,
   interval: Timeframe,
-  limit = 1000
+  limit = 1000,
+  signal?: AbortSignal
 ): Promise<KlinesResponse> {
   const safeLimit = Math.min(5000, Math.max(20, Math.floor(limit)));
   const params = new URLSearchParams({
@@ -114,7 +115,7 @@ export async function fetchMarketKlines(
     limit: String(safeLimit),
   });
 
-  const res = await fetch(`/api/market/klines?${params.toString()}`);
+  const res = await fetch(`/api/market/klines?${params.toString()}`, { signal });
   return readJsonSafe<KlinesResponse>(res, 'Market API');
 }
 

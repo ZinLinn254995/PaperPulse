@@ -300,7 +300,8 @@ export function parseAndValidateStrategy(rawInput: string): ParseStrategyResult 
     errors.push('Provide either an "exit" condition group or Stop Loss / Take Profit / Trailing Stop in "risk".');
   }
 
-  const tfRaw = typeof root.timeframe === 'string' ? (root.timeframe.trim() as Timeframe) : undefined;
+  const tfRaw =
+    typeof root.timeframe === 'string' ? (root.timeframe.trim().toLowerCase() as Timeframe) : undefined;
   const timeframe = tfRaw && VALID_TIMEFRAMES.has(tfRaw) ? tfRaw : undefined;
   const symbol = typeof root.symbol === 'string' && root.symbol.trim() ? root.symbol.trim().toUpperCase() : undefined;
 

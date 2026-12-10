@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -157,22 +157,45 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  const abortRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef<number>(0);
+
   const loadCandles = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqId = ++requestIdRef.current;
+
     setLoading(true);
     setError(null);
+    setCandles([]);
     try {
-      const res = await fetchMarketKlines(discoverSymbol, discoverTimeframe, discoverLimit);
+      const res = await fetchMarketKlines(
+        discoverSymbol,
+        discoverTimeframe,
+        discoverLimit,
+        controller.signal
+      );
+      if (reqId !== requestIdRef.current) return;
+      if (res.symbol !== discoverSymbol || res.interval !== discoverTimeframe) return;
       setCandles(res.candles);
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (reqId !== requestIdRef.current) return;
       setError(err instanceof Error ? err.message : 'Unable to load market candles.');
       setCandles([]);
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [discoverSymbol, discoverTimeframe, discoverLimit]);
 
   useEffect(() => {
     loadCandles();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [loadCandles]);
 
   const rawResults = useMemo(() => {

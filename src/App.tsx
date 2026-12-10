@@ -136,7 +136,12 @@ export default function App() {
   const [tradeFilter, setTradeFilter] = useState<'all' | 'win' | 'loss'>('all');
   const [resultTab, setResultTab] = useState<'trades' | 'equity' | 'rules'>('trades');
 
-  const [candles, setCandles] = useState<Candle[]>([]);
+  const [candleBundle, setCandleBundle] = useState<{
+    symbol: string;
+    timeframe: Timeframe;
+    limit: number;
+    candles: Candle[];
+  }>({ symbol: '', timeframe: '15m', limit: 0, candles: [] });
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -151,6 +156,8 @@ export default function App() {
   const [copiedStrategyJson, setCopiedStrategyJson] = useState(false);
 
   const settingsRef = useRef<HTMLDivElement>(null);
+  const historyAbortRef = useRef<AbortController | null>(null);
+  const historyRequestIdRef = useRef<number>(0);
 
   // Close settings popover on outside click
   useEffect(() => {
@@ -188,23 +195,51 @@ export default function App() {
     localStorage.setItem(STORAGE_KEYS.LIVE_TESTS, JSON.stringify(liveTests));
   }, [liveTests]);
 
-  // Fetch historical candles for Backtest view
+  // Fetch historical candles for Backtest view with cancellation & stale-response protection
   const loadHistory = useCallback(async () => {
+    historyAbortRef.current?.abort();
+    const controller = new AbortController();
+    historyAbortRef.current = controller;
+    const reqId = ++historyRequestIdRef.current;
+
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchMarketKlines(symbol, timeframe, candleLimit);
-      setCandles(res.candles);
+      const res = await fetchMarketKlines(symbol, timeframe, candleLimit, controller.signal);
+      if (reqId !== historyRequestIdRef.current) return;
+      if (res.symbol !== symbol || res.interval !== timeframe) return;
+      setCandleBundle({
+        symbol,
+        timeframe,
+        limit: candleLimit,
+        candles: res.candles,
+      });
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (reqId !== historyRequestIdRef.current) return;
+      setCandleBundle({ symbol: '', timeframe, limit: 0, candles: [] });
       setError(err instanceof Error ? err.message : 'Unable to load cryptocurrency market data.');
     } finally {
-      setLoading(false);
+      if (reqId === historyRequestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [symbol, timeframe, candleLimit]);
 
   useEffect(() => {
     loadHistory();
+    return () => {
+      historyAbortRef.current?.abort();
+    };
   }, [loadHistory]);
+
+  // Only use candles that strictly match the active symbol, timeframe, and candle range
+  const isCandlesSynced =
+    candleBundle.symbol === symbol &&
+    candleBundle.timeframe === timeframe &&
+    candleBundle.limit === candleLimit &&
+    candleBundle.candles.length > 0;
+  const candles = isCandlesSynced ? candleBundle.candles : [];
 
   // Myanmar-reply default AI prompt
   const promptText = useMemo(() => buildAiStrategyPrompt('my'), []);
@@ -298,6 +333,7 @@ export default function App() {
   };
 
   const handleCopyReport = async () => {
+    if (loading || !isCandlesSynced) return;
     await copyTextSafe(aiReportText);
     setCopiedReport(true);
     setTimeout(() => setCopiedReport(false), 2000);
@@ -725,7 +761,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleCopyReport}
-                      disabled={candles.length === 0}
+                      disabled={loading || !isCandlesSynced}
                       className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
                     >
                       {copiedReport ? (
@@ -738,7 +774,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setReportDialogOpen(true)}
-                      disabled={candles.length === 0}
+                      disabled={loading || !isCandlesSynced}
                       className="h-8 px-2.5 border-l border-slate-300 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer"
                       title={t(lang, 'previewAiReport')}
                       aria-label={t(lang, 'previewAiReport')}
@@ -819,9 +855,9 @@ export default function App() {
 
               {/* Candlestick Chart */}
               <div className="border-b border-slate-200 dark:border-slate-800">
-                {loading && candles.length === 0 ? (
-                  <div className="h-[420px] flex items-center justify-center text-xs text-slate-500">
-                    Loading {symbol} {timeframe} candles...
+                {loading || !isCandlesSynced ? (
+                  <div className="h-[420px] flex items-center justify-center text-xs text-slate-500 font-mono">
+                    Loading {symbol} {timeframe} ({candleLimit.toLocaleString()} bars)...
                   </div>
                 ) : (
                   <CandlestickChart

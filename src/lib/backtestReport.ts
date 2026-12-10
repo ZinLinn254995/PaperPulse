@@ -59,6 +59,12 @@ export function buildBacktestReportForAi({
       ? 'Please analyze these backtest results in Myanmar (Burmese), diagnose what caused losses or missed entries (e.g. indicator settings, Stop Loss / Take Profit, or filters), and suggest an improved Strategy JSON strictly following the PaperPulse JSON schema.'
       : 'Please analyze these backtest results, diagnose weaknesses (e.g. win rate, drawdown, stop-loss/take-profit balance, or entry filters), and output an improved Strategy JSON strictly following the PaperPulse JSON schema.';
 
+  const testedStrategyJson: StrategyConfig = {
+    ...strategy,
+    symbol,
+    timeframe,
+  };
+
   return `=== PAPERPULSE BACKTEST REPORT ===
 Strategy: ${strategy.name} (${strategy.side.toUpperCase()})
 Market: ${symbol} | Timeframe: ${timeframe} | Period: ${startStr} to ${endStr} (${candles.length} candles)
@@ -81,7 +87,7 @@ ${tradesBlock}
 
 --- TESTED STRATEGY JSON ---
 \`\`\`json
-${JSON.stringify(strategy, null, 2)}
+${JSON.stringify(testedStrategyJson, null, 2)}
 \`\`\`
 
 ${askInstruction}`;
