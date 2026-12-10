@@ -259,5 +259,5 @@ export interface LiveTestEvaluation {
   currentRegimeAllowed: boolean;
 }
 
-export type AppView = 'backtest' | 'finder' | 'live';
+export type AppView = 'backtest' | 'finder' | 'live' | 'saved';
 export type AppLang = 'en' | 'my';

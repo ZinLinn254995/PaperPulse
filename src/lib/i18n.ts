@@ -115,6 +115,7 @@ export const TRANSLATIONS: Record<'en', Record<string, string>> = {
     strategyRules: 'Rules',
     regimeAnalysis: 'Regime',
     multiCoinStress: 'Multi-Coin',
+    savedPage: 'Saved',
   },
 };
 

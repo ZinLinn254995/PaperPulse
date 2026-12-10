@@ -3,6 +3,7 @@ import {
   Activity,
   AlertCircle,
   BarChart3,
+  Bookmark,
   BookmarkPlus,
   Check,
   ClipboardPaste,
@@ -43,7 +44,8 @@ import { CandlestickChart } from './components/CandlestickChart';
 import { EquityChart } from './components/EquityChart';
 import { PasteStrategyDialog, PromptDialog, ReportDialog } from './components/StrategyDialogs';
 import { StrategyFinderView } from './components/StrategyFinderView';
-import { SavedStrategiesBar, StrategyRulesPanel } from './components/StrategyLibrarySection';
+import { StrategyRulesPanel } from './components/StrategyLibrarySection';
+import { SavedStrategiesView } from './components/SavedStrategiesView';
 import { LiveTestView } from './components/LiveTestView';
 import { LiveTestModal } from './components/LiveTestModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -662,6 +664,7 @@ export default function App() {
                   { id: 'finder', label: t(lang, 'strategyFinder'), icon: Compass },
                   { id: 'backtest', label: t(lang, 'backtestPage'), icon: BarChart3 },
                   { id: 'live', label: t(lang, 'liveTestPage'), icon: Activity },
+                  { id: 'saved', label: t(lang, 'savedPage'), icon: Bookmark },
                 ] as const
               ).map(({ id, label, icon: Icon }) => {
                 const active = view === id;
@@ -682,6 +685,11 @@ export default function App() {
                     {id === 'live' && runningLiveCount > 0 && (
                       <span className="text-[11px] font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
                         ({runningLiveCount})
+                      </span>
+                    )}
+                    {id === 'saved' && savedStrategies.length > 0 && (
+                      <span className="text-[11px] font-mono font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                        ({savedStrategies.length})
                       </span>
                     )}
                     {active && (
@@ -713,13 +721,14 @@ export default function App() {
         {/* Mobile Always-Visible Tab Row */}
         <nav
           aria-label="Primary navigation"
-          className="md:hidden grid grid-cols-3 border-t border-slate-200/80 dark:border-slate-800/80 h-10"
+          className="md:hidden grid grid-cols-4 border-t border-slate-200/80 dark:border-slate-800/80 h-10"
         >
           {(
             [
-              { id: 'finder', label: t(lang, 'strategyFinder'), icon: Compass },
+              { id: 'finder', label: t(lang, 'findStrategy'), icon: Compass },
               { id: 'backtest', label: t(lang, 'backtestPage'), icon: BarChart3 },
               { id: 'live', label: t(lang, 'liveTestPage'), icon: Activity },
+              { id: 'saved', label: t(lang, 'savedPage'), icon: Bookmark },
             ] as const
           ).map(({ id, label, icon: Icon }) => {
             const active = view === id;
@@ -729,7 +738,7 @@ export default function App() {
                 type="button"
                 onClick={() => setView(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative inline-flex items-center justify-center gap-1.5 px-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                className={`relative inline-flex items-center justify-center gap-1 px-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   active
                     ? 'text-blue-600 dark:text-blue-400 font-semibold'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -742,9 +751,14 @@ export default function App() {
                     {runningLiveCount}
                   </span>
                 )}
+                {id === 'saved' && savedStrategies.length > 0 && (
+                  <span className="text-[10px] font-mono font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                    {savedStrategies.length}
+                  </span>
+                )}
                 {active && (
                   <span
-                    className="absolute inset-x-3 bottom-0 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-t-full"
+                    className="absolute inset-x-2 bottom-0 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-t-full"
                     aria-hidden="true"
                   />
                 )}
@@ -783,6 +797,23 @@ export default function App() {
             onDeleteSession={handleDeleteLiveTest}
             onOpenNewModal={() => setLiveTestModalOpen(true)}
             onOpenInBacktest={handleOpenLiveSessionInBacktest}
+          />
+        ) : view === 'saved' ? (
+          <SavedStrategiesView
+            lang={lang}
+            activeStrategy={activeStrategy}
+            savedStrategies={savedStrategies}
+            onOpenInBacktest={(strategy, formattedJson) =>
+              handleApplyAndBacktest(strategy, formattedJson)
+            }
+            onStartLiveTest={(strategy, formattedJson) => {
+              handleApplyStrategy(strategy, formattedJson);
+              setLiveTestModalOpen(true);
+            }}
+            onSaveStrategy={handleSaveToLibrary}
+            onDeleteSaved={handleDeleteSaved}
+            onOpenPasteDialog={() => openPasteDialog(true)}
+            onGoToFinder={() => setView('finder')}
           />
         ) : view === 'backtest' ? (
           <div className="space-y-3">
@@ -1385,16 +1416,6 @@ export default function App() {
                 )}
               </div>
             </section>
-
-            {/* Compact Saved Strategies Library */}
-            <SavedStrategiesBar
-              lang={lang}
-              activeStrategy={activeStrategy}
-              savedStrategies={savedStrategies}
-              onSelectStrategy={handleApplyStrategy}
-              onSaveStrategy={handleSaveToLibrary}
-              onDeleteSaved={handleDeleteSaved}
-            />
           </div>
         ) : null}
       </main>
