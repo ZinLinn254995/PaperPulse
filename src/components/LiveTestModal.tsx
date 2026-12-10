@@ -8,7 +8,14 @@ import type {
   Timeframe,
 } from '../types/trading';
 import { DEFAULT_SYMBOLS, TIMEFRAMES } from '../lib/marketApi';
+import { CustomSelect } from './CustomSelect';
 import { t } from '../lib/i18n';
+
+const SYMBOL_OPTIONS = DEFAULT_SYMBOLS.map((s) => ({
+  value: s.symbol,
+  label: `${s.base}/${s.quote}`,
+  hint: s.name,
+}));
 
 interface LiveTestModalProps {
   open: boolean;
@@ -130,17 +137,20 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
           {/* Strategy */}
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-slate-500">Strategy</label>
-            <select
+            <CustomSelect
               value={selectedStrategy.name}
-              onChange={(e) => handleStrategyChange(e.target.value)}
-              className="w-full h-9 px-2.5 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-            >
-              {allOptions.map((s) => (
-                <option key={s.name} value={s.name}>
-                  {s.name} ({s.side.toUpperCase()})
-                </option>
-              ))}
-            </select>
+              options={allOptions.map((s) => ({
+                value: s.name,
+                label: s.name,
+                hint: s.side.toUpperCase(),
+              }))}
+              onChange={handleStrategyChange}
+              ariaLabel="Strategy"
+              size="md"
+              minMenuWidth={320}
+              className="w-full"
+              triggerClassName="w-full"
+            />
             <div className="text-[11px] font-mono tabular-nums text-slate-500 flex flex-wrap gap-x-2.5 gap-y-0.5">
               <span
                 className={
@@ -165,17 +175,17 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-slate-500">{t(lang, 'pair')}</label>
-              <select
+              <CustomSelect
                 value={symbol}
-                onChange={(e) => setSymbol(e.target.value)}
-                className="w-full h-9 px-2.5 text-xs font-mono font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-              >
-                {DEFAULT_SYMBOLS.map((s) => (
-                  <option key={s.symbol} value={s.symbol}>
-                    {s.base}/{s.quote}
-                  </option>
-                ))}
-              </select>
+                options={SYMBOL_OPTIONS}
+                onChange={setSymbol}
+                ariaLabel={t(lang, 'pair')}
+                size="md"
+                mono
+                minMenuWidth={185}
+                className="w-full"
+                triggerClassName="w-full"
+              />
             </div>
 
             <div className="space-y-1.5">

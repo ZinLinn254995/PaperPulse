@@ -33,7 +33,19 @@ import {
 } from '../lib/marketApi';
 import { CandlestickChart } from './CandlestickChart';
 import { EquityChart } from './EquityChart';
+import { CustomSelect } from './CustomSelect';
 import { t } from '../lib/i18n';
+
+const SYMBOL_OPTIONS = DEFAULT_SYMBOLS.map((sym) => ({
+  value: sym.symbol,
+  label: `${sym.base}/${sym.quote}`,
+  hint: sym.name,
+}));
+
+const TIMEFRAME_OPTIONS = TIMEFRAMES.map((tf) => ({
+  value: tf,
+  label: tf,
+}));
 
 interface LiveTestViewProps {
   lang: AppLang;
@@ -90,7 +102,9 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
   useEffect(() => {
     if (!settingsOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('[data-custom-select-menu]')) return;
+      if (settingsRef.current && !settingsRef.current.contains(target as Node)) {
         setSettingsOpen(false);
       }
     };
@@ -487,34 +501,33 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                         <label className="block text-[11px] font-medium text-slate-500">
                           {t(lang, 'pair')}
                         </label>
-                        <select
+                        <CustomSelect
                           value={editSymbol}
-                          onChange={(e) => setEditSymbol(e.target.value)}
-                          className="w-full h-8 px-2 text-xs font-mono rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-                        >
-                          {DEFAULT_SYMBOLS.map((sym) => (
-                            <option key={sym.symbol} value={sym.symbol}>
-                              {sym.base}/{sym.quote}
-                            </option>
-                          ))}
-                        </select>
+                          options={SYMBOL_OPTIONS}
+                          onChange={setEditSymbol}
+                          ariaLabel={t(lang, 'pair')}
+                          mono
+                          minMenuWidth={185}
+                          className="w-full"
+                          triggerClassName="w-full"
+                        />
                       </div>
 
                       <div className="space-y-1">
                         <label className="block text-[11px] font-medium text-slate-500">
                           {t(lang, 'timeframe')}
                         </label>
-                        <select
+                        <CustomSelect
                           value={editTf}
-                          onChange={(e) => setEditTf(e.target.value as Timeframe)}
-                          className="w-full h-8 px-2 text-xs font-mono rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-                        >
-                          {TIMEFRAMES.map((tf) => (
-                            <option key={tf} value={tf}>
-                              {tf}
-                            </option>
-                          ))}
-                        </select>
+                          options={TIMEFRAME_OPTIONS}
+                          onChange={setEditTf}
+                          ariaLabel={t(lang, 'timeframe')}
+                          mono
+                          minMenuWidth={110}
+                          align="right"
+                          className="w-full"
+                          triggerClassName="w-full"
+                        />
                       </div>
                     </div>
 

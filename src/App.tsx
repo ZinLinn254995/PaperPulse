@@ -49,7 +49,15 @@ import { LiveTestView } from './components/LiveTestView';
 import { LiveTestModal } from './components/LiveTestModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { CandleRangeControl } from './components/CandleRangeControl';
+import { CustomSelect } from './components/CustomSelect';
 import { t } from './lib/i18n';
+
+const SYMBOL_OPTIONS = DEFAULT_SYMBOLS.map((s) => ({
+  value: s.symbol,
+  label: `${s.base}/${s.quote}`,
+  hint: s.name,
+}));
 
 const STORAGE_KEYS = {
   SAVED_STRATEGIES: 'paperpulse_saved_strategies_v1',
@@ -57,8 +65,6 @@ const STORAGE_KEYS = {
   LIVE_TESTS: 'paperpulse_live_tests_v1',
   THEME: 'paperpulse_theme_v1',
 };
-
-const HISTORY_LIMITS = [100, 200, 500, 1000];
 
 async function copyTextSafe(text: string): Promise<void> {
   try {
@@ -126,7 +132,7 @@ export default function App() {
   // Market & Backtest controls
   const [symbol, setSymbol] = useState<string>(activeStrategy.symbol || 'BTCUSDT');
   const [timeframe, setTimeframe] = useState<Timeframe>(activeStrategy.timeframe || '15m');
-  const [limit, setLimit] = useState<number>(500);
+  const [candleLimit, setCandleLimit] = useState<number>(1000);
   const [initialCapital, setInitialCapital] = useState<number>(100);
   const [feePct, setFeePct] = useState<number>(0.1);
   const [slippagePct, setSlippagePct] = useState<number>(0.05);
@@ -200,14 +206,14 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchMarketKlines(symbol, timeframe, limit);
+      const res = await fetchMarketKlines(symbol, timeframe, candleLimit);
       setCandles(res.candles);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load cryptocurrency market data.');
     } finally {
       setLoading(false);
     }
-  }, [symbol, timeframe, limit]);
+  }, [symbol, timeframe, candleLimit]);
 
   useEffect(() => {
     loadHistory();
@@ -283,10 +289,10 @@ export default function App() {
   const handleApplyAndBacktest = (
     nextStrategy: StrategyConfig,
     formattedJson: string,
-    candleLimit?: number
+    nextLimit?: number
   ) => {
     handleApplyStrategy(nextStrategy, formattedJson);
-    if (candleLimit) setLimit(candleLimit);
+    if (nextLimit) setCandleLimit(nextLimit);
     setView('backtest');
   };
 
@@ -498,7 +504,8 @@ export default function App() {
             lang={lang}
             defaultSymbol={symbol}
             defaultTimeframe={timeframe}
-            limit={limit}
+            candleLimit={candleLimit}
+            onCandleLimitChange={setCandleLimit}
             initialCapital={initialCapital}
             feePct={feePct}
             onFeePctChange={setFeePct}
@@ -625,18 +632,15 @@ export default function App() {
               {/* Row 2: Compact Market & Backtest Controls */}
               <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D131D]/60 flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <select
+                  <CustomSelect
                     value={symbol}
-                    onChange={(e) => setSymbol(e.target.value)}
-                    aria-label={t(lang, 'pair')}
-                    className="h-8 px-2.5 text-xs font-mono font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-                  >
-                    {DEFAULT_SYMBOLS.map((s) => (
-                      <option key={s.symbol} value={s.symbol}>
-                        {s.base}/{s.quote}
-                      </option>
-                    ))}
-                  </select>
+                    options={SYMBOL_OPTIONS}
+                    onChange={setSymbol}
+                    ariaLabel={t(lang, 'pair')}
+                    mono
+                    minMenuWidth={185}
+                    className="shrink-0"
+                  />
 
                   <div className="flex items-center p-0.5 h-8 rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
                     {TIMEFRAMES.map((tf) => (
@@ -654,6 +658,12 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+
+                  <CandleRangeControl
+                    value={candleLimit}
+                    timeframe={timeframe}
+                    onChange={setCandleLimit}
+                  />
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -669,34 +679,12 @@ export default function App() {
                         {initialCapital >= 1000
                           ? `$${(initialCapital / 1000).toFixed(initialCapital % 1000 === 0 ? 0 : 1)}k`
                           : `$${initialCapital}`}{' '}
-                        · {limit}
+                        · {feePct}% / {slippagePct}%
                       </span>
                     </button>
 
                     {settingsOpen && (
                       <div className="absolute right-0 mt-2 w-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2B] shadow-xl p-3.5 space-y-3 z-30">
-                        <div className="space-y-1">
-                          <label className="block text-[11px] font-medium text-slate-500">
-                            {t(lang, 'candles')}
-                          </label>
-                          <div className="grid grid-cols-4 gap-1">
-                            {HISTORY_LIMITS.map((n) => (
-                              <button
-                                key={n}
-                                type="button"
-                                onClick={() => setLimit(n)}
-                                className={`py-1.5 text-xs font-mono rounded border transition-colors cursor-pointer ${
-                                  limit === n
-                                    ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold'
-                                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                                }`}
-                              >
-                                {n}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
                         <div className="grid grid-cols-3 gap-2">
                           <div className="space-y-1">
                             <label className="block text-[11px] font-medium text-slate-500 whitespace-nowrap">

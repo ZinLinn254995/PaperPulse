@@ -83,10 +83,14 @@ interface TickerData {
 }
 
 // Simple short-lived cache to stay well under public API rate limits
-const klineCache = new Map<string, { expires: number; candles: Candle[]; source: string }>();
+const MAX_RANGE_CANDLES = 5000;
+const klineCache = new Map<
+  string,
+  { expires: number; candles: Candle[]; source: string; capped: boolean }
+>();
 const tickerCache = new Map<string, { expires: number; data: TickerData }>();
 
-async function fetchJsonWithTimeout(url: string, timeoutMs = 7000): Promise<unknown> {
+async function fetchJsonWithTimeout(url: string, timeoutMs = 8000): Promise<unknown> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -103,11 +107,21 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 7000): Promise<unkn
   }
 }
 
-async function fetchKlinesFromBinanceVision(symbol: string, interval: string, limit: number): Promise<Candle[]> {
-  const url = `https://data-api.binance.vision/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
+async function fetchBinanceKlineBatch(
+  symbol: string,
+  interval: string,
+  limit: number,
+  startTime?: number,
+  endTime?: number
+): Promise<Candle[]> {
+  let url = `https://data-api.binance.vision/api/v3/klines?symbol=${encodeURIComponent(
+    symbol
+  )}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
+  if (startTime !== undefined) url += `&startTime=${Math.floor(startTime)}`;
+  if (endTime !== undefined) url += `&endTime=${Math.floor(endTime)}`;
   const raw = (await fetchJsonWithTimeout(url)) as unknown[][];
-  if (!Array.isArray(raw) || raw.length === 0) {
-    throw new Error('Empty klines from Binance Vision');
+  if (!Array.isArray(raw)) {
+    throw new Error('Invalid klines from Binance Vision');
   }
   return raw.map((row) => ({
     time: Number(row[0]),
@@ -119,12 +133,83 @@ async function fetchKlinesFromBinanceVision(symbol: string, interval: string, li
   }));
 }
 
-async function fetchKlinesFromKraken(meta: SymbolMeta, interval: string, limit: number): Promise<Candle[]> {
+async function fetchKlinesFromBinanceVision(
+  symbol: string,
+  interval: string,
+  limit: number,
+  startTime?: number,
+  endTime?: number
+): Promise<{ candles: Candle[]; capped: boolean }> {
+  if (startTime === undefined && limit <= 1000) {
+    const batch = await fetchBinanceKlineBatch(symbol, interval, limit);
+    if (batch.length === 0) throw new Error('Empty klines from Binance Vision');
+    return { candles: batch, capped: false };
+  }
+
+  const intervalMs = (INTERVAL_TO_SECONDS[interval] ?? 900) * 1000;
+  const resolvedEnd = Math.min(Date.now(), endTime ?? Date.now());
+  const requestedLimit = Math.min(MAX_RANGE_CANDLES, Math.max(50, limit));
+
+  let effectiveStart: number;
+  let capped = false;
+  if (startTime !== undefined) {
+    const maxSpanMs = MAX_RANGE_CANDLES * intervalMs;
+    capped = resolvedEnd - startTime > maxSpanMs;
+    effectiveStart = capped ? resolvedEnd - maxSpanMs : startTime;
+  } else {
+    // Request slight extra buffer (+2 bars) to ensure exact requestedLimit even around open bar boundary
+    effectiveStart = resolvedEnd - (requestedLimit + 2) * intervalMs;
+  }
+
+  const chunkSpanMs = 1000 * intervalMs;
+  const totalChunks = Math.max(1, Math.min(5, Math.ceil((resolvedEnd - effectiveStart) / chunkSpanMs)));
+
+  const chunkPromises: Promise<Candle[]>[] = [];
+  for (let i = 0; i < totalChunks; i++) {
+    const chunkStart = effectiveStart + i * chunkSpanMs;
+    const chunkEnd = Math.min(resolvedEnd, chunkStart + chunkSpanMs - 1);
+    if (chunkStart > resolvedEnd) break;
+    chunkPromises.push(fetchBinanceKlineBatch(symbol, interval, 1000, chunkStart, chunkEnd));
+  }
+
+  const batches = await Promise.all(chunkPromises);
+  const byTime = new Map<number, Candle>();
+  for (const batch of batches) {
+    for (const c of batch) {
+      if (c.time >= effectiveStart && c.time <= resolvedEnd) {
+        byTime.set(c.time, c);
+      }
+    }
+  }
+
+  const maxTake = startTime !== undefined ? MAX_RANGE_CANDLES : requestedLimit;
+  const merged = Array.from(byTime.values())
+    .sort((a, b) => a.time - b.time)
+    .slice(-maxTake);
+
+  if (merged.length === 0) {
+    throw new Error('Empty klines from Binance Vision');
+  }
+  return { candles: merged, capped };
+}
+
+async function fetchKlinesFromKraken(
+  meta: SymbolMeta,
+  interval: string,
+  limit: number,
+  startTime?: number,
+  endTime?: number
+): Promise<Candle[]> {
   if (!meta.krakenPair) {
     throw new Error(`Kraken pair unavailable for ${meta.symbol}`);
   }
   const krakenInterval = INTERVAL_TO_KRAKEN[interval] ?? 15;
-  const url = `https://api.kraken.com/0/public/OHLC?pair=${encodeURIComponent(meta.krakenPair)}&interval=${krakenInterval}`;
+  let url = `https://api.kraken.com/0/public/OHLC?pair=${encodeURIComponent(
+    meta.krakenPair
+  )}&interval=${krakenInterval}`;
+  if (startTime !== undefined) {
+    url += `&since=${Math.floor(startTime / 1000)}`;
+  }
   const raw = (await fetchJsonWithTimeout(url)) as { error?: string[]; result?: Record<string, unknown> };
   if (raw.error && raw.error.length > 0) {
     throw new Error(raw.error.join(', '));
@@ -135,7 +220,7 @@ async function fetchKlinesFromKraken(meta: SymbolMeta, interval: string, limit: 
     throw new Error('Empty klines from Kraken');
   }
   const rows = result[pairKey] as unknown[][];
-  return rows.slice(-limit).map((row) => ({
+  let candles = rows.map((row) => ({
     time: Number(row[0]) * 1000,
     open: Number(row[1]),
     high: Number(row[2]),
@@ -143,14 +228,36 @@ async function fetchKlinesFromKraken(meta: SymbolMeta, interval: string, limit: 
     close: Number(row[4]),
     volume: Number(row[6]),
   }));
+  if (startTime !== undefined || endTime !== undefined) {
+    const filtered = candles.filter(
+      (c) => (startTime === undefined || c.time >= startTime) && (endTime === undefined || c.time <= endTime)
+    );
+    if (filtered.length > 0) candles = filtered;
+  }
+  return candles.slice(-(startTime !== undefined ? MAX_RANGE_CANDLES : limit));
 }
 
-async function fetchKlinesFromCoinbase(meta: SymbolMeta, interval: string, limit: number): Promise<Candle[]> {
+async function fetchKlinesFromCoinbase(
+  meta: SymbolMeta,
+  interval: string,
+  limit: number,
+  startTime?: number,
+  endTime?: number
+): Promise<Candle[]> {
   if (!meta.coinbasePair) {
     throw new Error(`Coinbase pair unavailable for ${meta.symbol}`);
   }
   const granularity = INTERVAL_TO_COINBASE_GRANULARITY[interval] ?? 900;
-  const url = `https://api.exchange.coinbase.com/products/${encodeURIComponent(meta.coinbasePair)}/candles?granularity=${granularity}`;
+  let url = `https://api.exchange.coinbase.com/products/${encodeURIComponent(
+    meta.coinbasePair
+  )}/candles?granularity=${granularity}`;
+  if (startTime !== undefined && endTime !== undefined) {
+    const maxSpanMs = 300 * granularity * 1000;
+    const clampedStart = Math.max(startTime, endTime - maxSpanMs);
+    url += `&start=${encodeURIComponent(new Date(clampedStart).toISOString())}&end=${encodeURIComponent(
+      new Date(endTime).toISOString()
+    )}`;
+  }
   const raw = (await fetchJsonWithTimeout(url)) as number[][];
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new Error('Empty klines from Coinbase');
@@ -228,11 +335,20 @@ async function startServer() {
     });
   });
 
-  // Historical & recent OHLCV candlesticks
+  // Historical & recent OHLCV candlesticks (supports limit up to 5,000 bars OR startTime/endTime)
   app.get('/api/market/klines', async (req, res) => {
     const symbolParam = String(req.query.symbol ?? 'BTCUSDT').toUpperCase();
     const intervalParam = String(req.query.interval ?? '15m').toLowerCase();
-    const limitNum = Math.min(Math.max(Number(req.query.limit ?? 300) || 300, 50), 1000);
+    const limitNum = Math.min(Math.max(Number(req.query.limit ?? 300) || 300, 50), MAX_RANGE_CANDLES);
+
+    const rawStart = req.query.startTime !== undefined ? Number(req.query.startTime) : undefined;
+    const rawEnd = req.query.endTime !== undefined ? Number(req.query.endTime) : undefined;
+    const hasDateRange = rawStart !== undefined && Number.isFinite(rawStart) && rawStart > 0;
+    const endTime =
+      rawEnd !== undefined && Number.isFinite(rawEnd) && rawEnd > 0
+        ? Math.min(Date.now(), rawEnd)
+        : Date.now();
+    const startTime = hasDateRange ? Math.min(rawStart, endTime - 60_000) : undefined;
 
     const meta = SYMBOL_MAP.get(symbolParam);
     if (!meta) {
@@ -244,40 +360,67 @@ async function startServer() {
       return;
     }
 
-    const cacheKey = `${meta.symbol}_${intervalParam}_${limitNum}`;
+    // Bucket range timestamps to 15s for cache hits during rapid switches
+    const cacheKey = hasDateRange
+      ? `${meta.symbol}_${intervalParam}_${Math.floor((startTime ?? 0) / 15000)}_${Math.floor(endTime / 15000)}`
+      : `${meta.symbol}_${intervalParam}_${limitNum}`;
+
     const cached = klineCache.get(cacheKey);
     if (cached && cached.expires > Date.now()) {
       res.json({
         symbol: meta.symbol,
         interval: intervalParam,
         source: cached.source,
+        capped: cached.capped,
         candles: cached.candles,
       });
       return;
     }
 
-    const ttlMs = intervalParam === '1m' ? 3000 : 8000;
+    const ttlMs = intervalParam === '1m' ? 3000 : hasDateRange ? 15000 : 8000;
 
     try {
       let candles: Candle[];
+      let capped = false;
       let source = 'Binance Public Data';
       try {
-        candles = await fetchKlinesFromBinanceVision(meta.symbol, intervalParam, limitNum);
+        const fetched = await fetchKlinesFromBinanceVision(
+          meta.symbol,
+          intervalParam,
+          limitNum,
+          startTime,
+          hasDateRange ? endTime : undefined
+        );
+        candles = fetched.candles;
+        capped = fetched.capped;
       } catch {
         try {
-          candles = await fetchKlinesFromKraken(meta, intervalParam, limitNum);
+          candles = await fetchKlinesFromKraken(
+            meta,
+            intervalParam,
+            limitNum,
+            startTime,
+            hasDateRange ? endTime : undefined
+          );
           source = 'Kraken Public Data';
         } catch {
-          candles = await fetchKlinesFromCoinbase(meta, intervalParam, limitNum);
+          candles = await fetchKlinesFromCoinbase(
+            meta,
+            intervalParam,
+            limitNum,
+            startTime,
+            hasDateRange ? endTime : undefined
+          );
           source = 'Coinbase Public Data';
         }
       }
 
-      klineCache.set(cacheKey, { expires: Date.now() + ttlMs, candles, source });
+      klineCache.set(cacheKey, { expires: Date.now() + ttlMs, candles, source, capped });
       res.json({
         symbol: meta.symbol,
         interval: intervalParam,
         source,
+        capped,
         candles,
       });
     } catch (err) {
@@ -333,7 +476,25 @@ async function startServer() {
 
   if (!IS_PROD) {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
+      plugins: [
+        {
+          name: 'disable-hmr-client-ws',
+          enforce: 'post',
+          transform(code, id) {
+            if (id.includes('vite/dist/client/client.mjs')) {
+              return code.replace(
+                /const transport = normalizeModuleRunnerTransport\(\(\(\) => \{[\s\S]*?\}\)\(\)\);/,
+                'const transport = normalizeModuleRunnerTransport({ async connect() {}, async disconnect() {}, send() {} });'
+              );
+            }
+          },
+        },
+      ],
       appType: 'spa',
     });
     app.use(vite.middlewares);

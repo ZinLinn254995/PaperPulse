@@ -7,13 +7,19 @@ import type {
   StrategyConfig,
   TradeRecord,
 } from '../types/trading';
-import { computeStrategyIndicators, evaluateConditionGroup } from './indicators';
+import {
+  type IndicatorSeriesMap,
+  computeStrategyIndicators,
+  evaluateConditionGroup,
+} from './indicators';
 
 export interface BacktestOptions {
   initialCapital: number;
   feePct: number; // e.g., 0.1 means 0.1% per side
   slippagePct?: number; // e.g., 0.05 means 0.05% adverse fill per side
   startIndex?: number; // optional bar index to start trading after indicator warmup
+  endIndex?: number; // optional inclusive final bar index (for Train split)
+  precomputedSeries?: IndicatorSeriesMap; // reuse strictly causal indicator series across splits
 }
 
 interface ActiveSimPosition {
@@ -35,10 +41,12 @@ export function runBacktest(
   const initialCapital = Math.max(10, options.initialCapital);
   const feeRate = Math.max(0, options.feePct) / 100;
   const slipRate = Math.max(0, options.slippagePct ?? 0) / 100;
-  const indicatorSeries = computeStrategyIndicators(candles, strategy.indicators);
+  const indicatorSeries =
+    options.precomputedSeries ?? computeStrategyIndicators(candles, strategy.indicators);
   const loopStart = Math.max(1, options.startIndex ?? 1);
+  const loopEnd = Math.min(candles.length - 1, options.endIndex ?? candles.length - 1);
 
-  if (candles.length < 2 || loopStart >= candles.length) {
+  if (candles.length < 2 || loopStart > loopEnd) {
     return {
       trades: [],
       equityCurve: [],
@@ -132,7 +140,7 @@ export function runBacktest(
     lastExitIndex = exitIndex;
   };
 
-  for (let i = loopStart; i < candles.length; i++) {
+  for (let i = loopStart; i <= loopEnd; i++) {
     const c = candles[i];
 
     // 1. Manage existing position (Stop Loss / Take Profit / Trailing Stop / Exit Signal)
@@ -235,7 +243,7 @@ export function runBacktest(
 
   // Close any open position at the final bar close so metrics reflect realized performance
   if (position !== null) {
-    const lastIdx = candles.length - 1;
+    const lastIdx = loopEnd;
     const lastCandle = candles[lastIdx];
     closePosition(position, lastCandle.close, lastCandle.time, lastIdx, 'End of Data');
     if (equityCurve.length > 0) {
@@ -247,9 +255,10 @@ export function runBacktest(
   const netProfit = finalEquity - initialCapital;
   const netProfitPct = (netProfit / initialCapital) * 100;
   const bhStartCandle = candles[Math.max(0, loopStart - 1)];
+  const bhEndCandle = candles[loopEnd];
   const buyAndHoldPct =
-    bhStartCandle && bhStartCandle.close > 0
-      ? ((candles[candles.length - 1].close - bhStartCandle.close) / bhStartCandle.close) * 100
+    bhStartCandle && bhEndCandle && bhStartCandle.close > 0
+      ? ((bhEndCandle.close - bhStartCandle.close) / bhStartCandle.close) * 100
       : 0;
 
   const winningTrades = trades.filter((t) => t.pnl > 0);

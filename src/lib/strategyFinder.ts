@@ -7,6 +7,7 @@ import type {
   Timeframe,
 } from '../types/trading';
 import { runBacktest } from './backtestEngine';
+import { type IndicatorSeriesMap, computeStrategyIndicators } from './indicators';
 
 export type StrategyStyle = 'Trend' | 'Reversion' | 'Breakout' | 'Momentum';
 export type FinderRankBy = 'balanced' | 'profit' | 'winrate' | 'drawdown';
@@ -599,20 +600,15 @@ function computeSingleWindowScore(r: BacktestResult): number {
 }
 
 interface OosSlices {
-  trainCandles: Candle[];
-  testWarmupCandles: Candle[];
-  testStartOffset: number;
+  splitIndex: number;
   trainBars: number;
   testBars: number;
 }
 
 function prepareOosSlices(candles: Candle[]): OosSlices {
   const splitIndex = Math.max(20, Math.floor(candles.length * 0.7));
-  const warmupStart = Math.max(0, splitIndex - 120);
   return {
-    trainCandles: candles.slice(0, splitIndex),
-    testWarmupCandles: candles.slice(warmupStart),
-    testStartOffset: splitIndex - warmupStart,
+    splitIndex,
     trainBars: splitIndex,
     testBars: Math.max(0, candles.length - splitIndex),
   };
@@ -721,18 +717,28 @@ export function scanStrategies(
   }));
 
   return [...savedCandidates, ...candidates].map((cand) => {
-    const trainResult = runBacktest(slices.trainCandles, cand.config, {
+    const precomputedSeries = computeStrategyIndicators(candles, cand.config.indicators);
+    const trainResult = runBacktest(candles, cand.config, {
       initialCapital,
       feePct,
       slippagePct,
+      startIndex: 1,
+      endIndex: slices.splitIndex - 1,
+      precomputedSeries,
     });
-    const testResult = runBacktest(slices.testWarmupCandles, cand.config, {
+    const testResult = runBacktest(candles, cand.config, {
       initialCapital,
       feePct,
       slippagePct,
-      startIndex: slices.testStartOffset,
+      startIndex: slices.splitIndex,
+      precomputedSeries,
     });
-    const result = runBacktest(candles, cand.config, { initialCapital, feePct, slippagePct });
+    const result = runBacktest(candles, cand.config, {
+      initialCapital,
+      feePct,
+      slippagePct,
+      precomputedSeries,
+    });
     const validation = buildOosValidation(trainResult, testResult, slices);
 
     return {
@@ -1237,6 +1243,7 @@ export function discoverNewStrategies(
 
   interface Gen1Entry {
     cand: FinderCandidate;
+    precomputedSeries: IndicatorSeriesMap;
     trainResult: BacktestResult;
     trainScore: number;
   }
@@ -1255,13 +1262,18 @@ export function discoverNewStrategies(
     if (seen.has(sig)) return;
     seen.add(sig);
 
-    const trainResult = runBacktest(slices.trainCandles, cand.config, {
+    const precomputedSeries = computeStrategyIndicators(candles, cand.config.indicators);
+    const trainResult = runBacktest(candles, cand.config, {
       initialCapital,
       feePct,
       slippagePct,
+      startIndex: 1,
+      endIndex: slices.splitIndex - 1,
+      precomputedSeries,
     });
     const entry: Gen1Entry = {
       cand,
+      precomputedSeries,
       trainResult,
       trainScore: computeSingleWindowScore(trainResult),
     };
@@ -1309,27 +1321,35 @@ export function discoverNewStrategies(
   }
 
   // Final Out-of-Sample validation on unseen 30% Test slice + Full window metrics
-  const evaluated: FinderRankedResult[] = allTrainEntries.map(({ cand, trainResult }) => {
-    const testResult = runBacktest(slices.testWarmupCandles, cand.config, {
-      initialCapital,
-      feePct,
-      slippagePct,
-      startIndex: slices.testStartOffset,
-    });
-    const result = runBacktest(candles, cand.config, { initialCapital, feePct, slippagePct });
-    const validation = buildOosValidation(trainResult, testResult, slices);
+  const evaluated: FinderRankedResult[] = allTrainEntries.map(
+    ({ cand, precomputedSeries, trainResult }) => {
+      const testResult = runBacktest(candles, cand.config, {
+        initialCapital,
+        feePct,
+        slippagePct,
+        startIndex: slices.splitIndex,
+        precomputedSeries,
+      });
+      const result = runBacktest(candles, cand.config, {
+        initialCapital,
+        feePct,
+        slippagePct,
+        precomputedSeries,
+      });
+      const validation = buildOosValidation(trainResult, testResult, slices);
 
-    return {
-      id: cand.id,
-      style: cand.style,
-      config: cand.config,
-      result,
-      validation,
-      score: computeRobustScore(result, trainResult, testResult, validation.status),
-      isNew: cand.isNew,
-      isEvolved: cand.isEvolved,
-    };
-  });
+      return {
+        id: cand.id,
+        style: cand.style,
+        config: cand.config,
+        result,
+        validation,
+        score: computeRobustScore(result, trainResult, testResult, validation.status),
+        isNew: cand.isNew,
+        isEvolved: cand.isEvolved,
+      };
+    }
+  );
 
   return evaluated;
 }
