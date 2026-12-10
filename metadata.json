@@ -1,0 +1,6 @@
+{
+  "name": "PaperPulse",
+  "description": "Cryptocurrency paper trading workbench with AI-prompt strategy import, historical backtesting, and real-time live simulation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

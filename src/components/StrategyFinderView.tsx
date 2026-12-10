@@ -1,0 +1,800 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  BarChart3,
+  BookmarkPlus,
+  CandlestickChart as CandlestickIcon,
+  Check,
+  Copy,
+  Dices,
+  Loader2,
+  ShieldCheck,
+} from 'lucide-react';
+import type { AppLang, Candle, StrategyConfig, Timeframe } from '../types/trading';
+import {
+  type FinderRankBy,
+  type StrategyStyle,
+  type ValidationStatus,
+  discoverNewStrategies,
+  sortFinderResults,
+} from '../lib/strategyFinder';
+import {
+  DEFAULT_SYMBOLS,
+  TIMEFRAMES,
+  fetchMarketKlines,
+  formatPct,
+  formatTimestamp,
+} from '../lib/marketApi';
+import { t } from '../lib/i18n';
+
+interface StrategyFinderViewProps {
+  lang: AppLang;
+  defaultSymbol: string;
+  defaultTimeframe: Timeframe;
+  limit: number;
+  initialCapital: number;
+  feePct: number;
+  onFeePctChange: (feePct: number) => void;
+  slippagePct: number;
+  onSlippagePctChange: (slippagePct: number) => void;
+  onApplyAndBacktest: (
+    strategy: StrategyConfig,
+    formattedJson: string,
+    candleLimit?: number
+  ) => void;
+  onSaveStrategy: (strategy: StrategyConfig, formattedJson: string) => void;
+}
+
+const STYLES: ('All' | StrategyStyle)[] = ['All', 'Trend', 'Reversion', 'Breakout', 'Momentum'];
+const CANDLE_RANGES = [100, 200, 500, 1000] as const;
+
+function formatPairLabel(sym: string): string {
+  return sym.endsWith('USDT') ? `${sym.slice(0, -4)}/USDT` : sym;
+}
+
+function cleanStrategyDisplayName(name: string): string {
+  return name.replace(/\s*\[Evolved\]\s*$/i, '').trim();
+}
+
+function renderValidationBadge(status: ValidationStatus) {
+  if (status === 'verified') {
+    return (
+      <span
+        className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap"
+        title="Profitable on both 70% Train and unseen 30% Out-of-Sample Test candles"
+      >
+        <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+        <span>Verified</span>
+      </span>
+    );
+  }
+  if (status === 'overfit') {
+    return (
+      <span
+        className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 dark:text-rose-400 whitespace-nowrap"
+        title="Profitable on 70% Train candles, but failed on unseen 30% Test candles"
+      >
+        <AlertTriangle className="w-3 h-3 shrink-0" />
+        <span>Overfit</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 whitespace-nowrap"
+      title="Mixed Train/Test performance or low Out-of-Sample trade count"
+    >
+      <AlertTriangle className="w-3 h-3 shrink-0" />
+      <span>Caution</span>
+    </span>
+  );
+}
+
+export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
+  lang,
+  defaultSymbol,
+  defaultTimeframe,
+  limit,
+  initialCapital,
+  feePct,
+  onFeePctChange,
+  slippagePct,
+  onSlippagePctChange,
+  onApplyAndBacktest,
+  onSaveStrategy,
+}) => {
+  const [discoverSymbol, setDiscoverSymbol] = useState<string>(defaultSymbol);
+  const [discoverTimeframe, setDiscoverTimeframe] = useState<Timeframe>(defaultTimeframe);
+  const [candleRange, setCandleRange] = useState<number>(() =>
+    CANDLE_RANGES.includes(limit as (typeof CANDLE_RANGES)[number]) ? limit : 500
+  );
+  const [feeInput, setFeeInput] = useState<string>(String(feePct));
+  const [slipInput, setSlipInput] = useState<string>(String(slippagePct));
+  const [candles, setCandles] = useState<Candle[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFeeInput((prev) => {
+      const parsed = Number(prev);
+      return Number.isFinite(parsed) && parsed === feePct ? prev : String(feePct);
+    });
+  }, [feePct]);
+
+  useEffect(() => {
+    setSlipInput((prev) => {
+      const parsed = Number(prev);
+      return Number.isFinite(parsed) && parsed === slippagePct ? prev : String(slippagePct);
+    });
+  }, [slippagePct]);
+
+  const [discoverSeed, setDiscoverSeed] = useState<number>(() => Date.now() % 1000000);
+  const [rankBy, setRankBy] = useState<FinderRankBy>('balanced');
+  const [sideFilter, setSideFilter] = useState<'all' | 'long' | 'short'>('all');
+  const [styleFilter, setStyleFilter] = useState<'All' | StrategyStyle>('All');
+  const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const loadCandles = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchMarketKlines(discoverSymbol, discoverTimeframe, candleRange);
+      setCandles(res.candles);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load market candles.');
+      setCandles([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [discoverSymbol, discoverTimeframe, candleRange]);
+
+  useEffect(() => {
+    loadCandles();
+  }, [loadCandles]);
+
+  const rawResults = useMemo(() => {
+    if (loading || candles.length < 40) return [];
+    return discoverNewStrategies(
+      candles,
+      discoverSymbol,
+      discoverTimeframe,
+      initialCapital,
+      feePct,
+      discoverSeed,
+      slippagePct
+    );
+  }, [
+    loading,
+    candles,
+    discoverSymbol,
+    discoverTimeframe,
+    initialCapital,
+    feePct,
+    discoverSeed,
+    slippagePct,
+  ]);
+
+  const rankedResults = useMemo(() => {
+    const filtered = rawResults.filter((item) => {
+      if (sideFilter !== 'all' && item.config.side !== sideFilter) return false;
+      if (styleFilter !== 'All' && item.style !== styleFilter) return false;
+      return true;
+    });
+    return sortFinderResults(filtered, rankBy);
+  }, [rawResults, sideFilter, styleFilter, rankBy]);
+
+  const verifiedCount = useMemo(
+    () => rankedResults.filter((r) => r.validation.status === 'verified').length,
+    [rankedResults]
+  );
+
+  const profitableCount = useMemo(
+    () => rankedResults.filter((r) => r.result.metrics.netProfit > 0).length,
+    [rankedResults]
+  );
+
+  const rangeDateSpan = useMemo(() => {
+    if (candles.length < 2) return null;
+    return `${formatTimestamp(candles[0].time)} – ${formatTimestamp(candles[candles.length - 1].time)}`;
+  }, [candles]);
+
+  const handleSaveItem = (id: string, config: StrategyConfig) => {
+    onSaveStrategy(config, JSON.stringify(config, null, 2));
+    setSavedIds((prev) => ({ ...prev, [id]: true }));
+    setTimeout(() => {
+      setSavedIds((prev) => ({ ...prev, [id]: false }));
+    }, 1800);
+  };
+
+  const handleCopyJson = async (id: string, config: StrategyConfig) => {
+    const json = JSON.stringify(config, null, 2);
+    try {
+      await navigator.clipboard.writeText(json);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = json;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    setCopiedId(id);
+    setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1600);
+  };
+
+  return (
+    <section className="border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-[#111824] overflow-hidden">
+      {/* Row 1: Pair, Timeframe, Candlestick Range & Generate New */}
+      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={discoverSymbol}
+            onChange={(e) => setDiscoverSymbol(e.target.value)}
+            aria-label={t(lang, 'pair')}
+            className="h-8 px-2.5 text-xs font-mono font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+          >
+            {DEFAULT_SYMBOLS.map((s) => (
+              <option key={s.symbol} value={s.symbol}>
+                {s.base}/{s.quote}
+              </option>
+            ))}
+          </select>
+
+          <div className="inline-flex items-center p-0.5 h-8 rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
+            {TIMEFRAMES.map((tf) => (
+              <button
+                key={tf}
+                type="button"
+                onClick={() => setDiscoverTimeframe(tf)}
+                className={`px-2 h-full text-xs font-mono font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  discoverTimeframe === tf
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+
+          {/* Dedicated Candlestick Range Selector */}
+          <div
+            className="inline-flex items-center p-0.5 h-8 rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800"
+            title="Candlestick Range (70% Train / 30% Out-of-Sample Test)"
+          >
+            <span className="inline-flex items-center gap-1 px-2 text-[11px] font-medium text-slate-500 whitespace-nowrap select-none">
+              <CandlestickIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            </span>
+            {CANDLE_RANGES.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setCandleRange(n)}
+                className={`px-2 h-full text-xs font-mono font-medium tabular-nums rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  candleRange === n
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setDiscoverSeed((s) => (s + 7919) % 1000000)}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 h-8 px-3.5 text-xs font-semibold rounded-md bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Dices className="w-3.5 h-3.5 shrink-0" />
+          <span>{t(lang, 'generateNew')}</span>
+        </button>
+      </div>
+
+      {/* Row 2: Ranking, Filters, Fee & Slippage, & Scanned Window Metadata */}
+      <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D131D]/60 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center p-0.5 rounded-md bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            {(
+              [
+                ['balanced', 'Balanced'],
+                ['profit', 'Profit'],
+                ['winrate', 'Win Rate'],
+                ['drawdown', 'Low DD'],
+              ] as [FinderRankBy, string][]
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setRankBy(key)}
+                className={`px-2.5 h-7 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  rankBy === key
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex items-center p-0.5 rounded-md bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            {(['all', 'long', 'short'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setSideFilter(s)}
+                className={`px-2.5 h-7 text-xs font-medium rounded capitalize transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  sideFilter === s
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+
+          <select
+            value={styleFilter}
+            onChange={(e) => setStyleFilter(e.target.value as 'All' | StrategyStyle)}
+            className="h-8 px-2.5 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500"
+          >
+            {STYLES.map((st) => (
+              <option key={st} value={st}>
+                {st === 'All' ? 'All Styles' : st}
+              </option>
+            ))}
+          </select>
+
+          {/* Inline Fee (%) Control synced with Backtest */}
+          <label className="inline-flex items-center gap-1 h-8 px-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] text-xs focus-within:border-blue-500 shrink-0">
+            <span className="text-[11px] font-medium text-slate-500 select-none">Fee</span>
+            <input
+              type="number"
+              min={0}
+              max={2}
+              step={0.01}
+              value={feeInput}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setFeeInput(raw);
+                if (raw.trim() === '') return;
+                const val = Number(raw);
+                if (Number.isFinite(val)) {
+                  onFeePctChange(Math.max(0, Math.min(2, val)));
+                }
+              }}
+              onBlur={() => {
+                const val = Number(feeInput);
+                const clamped = Number.isFinite(val) ? Math.max(0, Math.min(2, val)) : 0;
+                onFeePctChange(clamped);
+                setFeeInput(String(clamped));
+              }}
+              aria-label={t(lang, 'fee')}
+              className="w-11 bg-transparent text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none"
+            />
+            <span className="text-[11px] font-mono text-slate-400 select-none">%</span>
+          </label>
+
+          {/* Inline Slippage (%) Control synced with Backtest */}
+          <label
+            className="inline-flex items-center gap-1 h-8 px-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] text-xs focus-within:border-blue-500 shrink-0"
+            title="Estimated per-side execution slippage"
+          >
+            <span className="text-[11px] font-medium text-slate-500 select-none">Slip</span>
+            <input
+              type="number"
+              min={0}
+              max={1}
+              step={0.01}
+              value={slipInput}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setSlipInput(raw);
+                if (raw.trim() === '') return;
+                const val = Number(raw);
+                if (Number.isFinite(val)) {
+                  onSlippagePctChange(Math.max(0, Math.min(1, val)));
+                }
+              }}
+              onBlur={() => {
+                const val = Number(slipInput);
+                const clamped = Number.isFinite(val) ? Math.max(0, Math.min(1, val)) : 0;
+                onSlippagePctChange(clamped);
+                setSlipInput(String(clamped));
+              }}
+              aria-label="Slippage (%)"
+              className="w-11 bg-transparent text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none"
+            />
+            <span className="text-[11px] font-mono text-slate-400 select-none">%</span>
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-slate-500 tabular-nums">
+          <span>
+            {loading
+              ? 'Scanning...'
+              : `${rawResults.length} tested · ${verifiedCount} verified · ${profitableCount} profitable · 70/30 OOS`}
+          </span>
+          {!loading && rangeDateSpan && (
+            <span className="hidden xl:inline text-slate-400 dark:text-slate-600">
+              · {candles.length} bars ({rangeDateSpan})
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Results Content */}
+      {error ? (
+        <div className="p-10 flex flex-col items-center justify-center gap-3 text-xs text-rose-600 dark:text-rose-400">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={loadCandles}
+            className="h-8 px-4 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-medium whitespace-nowrap cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      ) : loading ? (
+        <div className="p-14 flex items-center justify-center gap-2.5 text-xs text-slate-500">
+          <Loader2 className="w-4 h-4 animate-spin text-blue-500" />
+          <span>
+            Scanning & validating {formatPairLabel(discoverSymbol)} ({discoverTimeframe} ·{' '}
+            {candleRange} bars, 70/30 OOS)...
+          </span>
+        </div>
+      ) : rankedResults.length === 0 ? (
+        <div className="p-12 text-center space-y-3">
+          <div className="text-xs text-slate-500">No matching strategies found.</div>
+          <button
+            type="button"
+            onClick={() => setDiscoverSeed((s) => (s + 7919) % 1000000)}
+            className="inline-flex items-center gap-1.5 h-8 px-4 text-xs font-semibold rounded-md bg-blue-600 hover:bg-blue-700 text-white whitespace-nowrap cursor-pointer"
+          >
+            <Dices className="w-3.5 h-3.5" />
+            <span>{t(lang, 'generateNew')}</span>
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Mobile & Tablet Structured List (Zero Horizontal Clipping) */}
+          <div className="lg:hidden divide-y divide-slate-200 dark:divide-slate-800/80">
+            {rankedResults.slice(0, 20).map((item, idx) => {
+              const m = item.result.metrics;
+              const v = item.validation;
+              const isSaved = Boolean(savedIds[item.id]);
+              const isCopied = copiedId === item.id;
+
+              return (
+                <div
+                  key={item.id}
+                  className="px-4 py-3.5 space-y-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/25 transition-colors"
+                >
+                  {/* Top Row: Rank + Name + Validation + Actions */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span className="text-xs font-mono text-slate-400 dark:text-slate-500 tabular-nums pt-0.5 w-5 shrink-0">
+                        #{idx + 1}
+                      </span>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                          <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug truncate">
+                            {cleanStrategyDisplayName(item.config.name)}
+                          </span>
+                          {renderValidationBadge(v.status)}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-mono text-slate-500 tabular-nums">
+                          <span
+                            className={
+                              item.config.side === 'long'
+                                ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                                : 'text-rose-600 dark:text-rose-400 font-semibold'
+                            }
+                          >
+                            {item.config.side.toUpperCase()}
+                          </span>
+                          <span>·</span>
+                          <span>{item.style}</span>
+                          {item.isEvolved && (
+                            <>
+                              <span>·</span>
+                              <span className="text-blue-600 dark:text-blue-400">Evolved</span>
+                            </>
+                          )}
+                          <span>·</span>
+                          <span>{m.totalTrades} trades</span>
+                          <span>·</span>
+                          <span>SL {item.config.risk.stopLossPct ?? '—'}%</span>
+                          {item.config.risk.takeProfitPct ? (
+                            <>
+                              <span>·</span>
+                              <span>TP {item.config.risk.takeProfitPct}%</span>
+                            </>
+                          ) : item.config.risk.trailingStopPct ? (
+                            <>
+                              <span>·</span>
+                              <span>Trail {item.config.risk.trailingStopPct}%</span>
+                            </>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyJson(item.id, item.config)}
+                        className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        title="Copy JSON"
+                        aria-label="Copy JSON"
+                      >
+                        {isCopied ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-500" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveItem(item.id, item.config)}
+                        className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        title={t(lang, 'saveLibrary')}
+                        aria-label={t(lang, 'saveLibrary')}
+                      >
+                        {isSaved ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-500" />
+                        ) : (
+                          <BookmarkPlus className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onApplyAndBacktest(
+                            item.config,
+                            JSON.stringify(item.config, null, 2),
+                            candleRange
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-md bg-blue-600/10 hover:bg-blue-600 text-blue-600 dark:text-blue-400 hover:text-white border border-blue-600/20 hover:border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t(lang, 'backtestPage')}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Bottom Strip: 6 Aligned Metrics (3x2 mobile, 6x1 tablet) */}
+                  <div className="ml-7 grid grid-cols-3 sm:grid-cols-6 gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0D131D]/80 border border-slate-200/70 dark:border-slate-800/80">
+                    <div>
+                      <div className="text-[10px] text-slate-500">Full Return</div>
+                      <div
+                        className={`text-xs font-mono font-semibold tabular-nums mt-0.5 ${
+                          m.netProfitPct >= 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {formatPct(m.netProfitPct)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-500">Train 70%</div>
+                      <div
+                        className={`text-xs font-mono font-medium tabular-nums mt-0.5 ${
+                          v.trainReturnPct >= 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {formatPct(v.trainReturnPct)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-500">Test 30%</div>
+                      <div
+                        className={`text-xs font-mono font-semibold tabular-nums mt-0.5 ${
+                          v.testTrades === 0
+                            ? 'text-slate-400 dark:text-slate-500'
+                            : v.testReturnPct >= 0
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {v.testTrades === 0 ? '0 tr' : formatPct(v.testReturnPct)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-500">Win Rate</div>
+                      <div className="text-xs font-mono font-medium tabular-nums text-slate-800 dark:text-slate-200 mt-0.5">
+                        {m.winRatePct.toFixed(1)}%
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-500">PF</div>
+                      <div className="text-xs font-mono font-medium tabular-nums text-slate-800 dark:text-slate-200 mt-0.5">
+                        {m.profitFactor >= 99 ? '∞' : m.profitFactor.toFixed(2)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-500">Max DD</div>
+                      <div className="text-xs font-mono font-medium tabular-nums text-rose-600 dark:text-rose-400 mt-0.5">
+                        -{m.maxDrawdownPct.toFixed(1)}%
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table View (lg+) */}
+          <div className="hidden lg:block overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 dark:bg-[#0F1622] text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                <tr>
+                  <th className="text-left font-medium px-4 py-2.5 w-10">#</th>
+                  <th className="text-left font-medium px-3 py-2.5">Strategy</th>
+                  <th className="text-right font-medium px-3 py-2.5 whitespace-nowrap">Return</th>
+                  <th
+                    className="text-right font-medium px-3 py-2.5 whitespace-nowrap"
+                    title="Out-of-Sample performance on unseen final 30% candles"
+                  >
+                    Test 30%
+                  </th>
+                  <th className="text-right font-medium px-3 py-2.5 whitespace-nowrap">Win Rate</th>
+                  <th className="text-right font-medium px-3 py-2.5 whitespace-nowrap">PF</th>
+                  <th className="text-right font-medium px-3 py-2.5 whitespace-nowrap">Max DD</th>
+                  <th className="text-right font-medium px-3 py-2.5 whitespace-nowrap">Trades</th>
+                  <th className="text-right font-medium px-4 py-2.5 whitespace-nowrap">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                {rankedResults.slice(0, 20).map((item, idx) => {
+                  const m = item.result.metrics;
+                  const v = item.validation;
+                  const isSaved = Boolean(savedIds[item.id]);
+                  const isCopied = copiedId === item.id;
+
+                  return (
+                    <tr
+                      key={item.id}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/35 transition-colors"
+                    >
+                      <td className="px-4 py-3 font-mono text-slate-500 tabular-nums">
+                        {idx + 1}
+                      </td>
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-slate-900 dark:text-slate-100">
+                            {cleanStrategyDisplayName(item.config.name)}
+                          </span>
+                          {renderValidationBadge(v.status)}
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums">
+                          <span
+                            className={
+                              item.config.side === 'long'
+                                ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                                : 'text-rose-600 dark:text-rose-400 font-semibold'
+                            }
+                          >
+                            {item.config.side.toUpperCase()}
+                          </span>
+                          {' · '}
+                          {item.style}
+                          {item.isEvolved ? ' · Evolved' : ''}
+                          {' · '}SL {item.config.risk.stopLossPct ?? '—'}%
+                          {item.config.risk.takeProfitPct
+                            ? ` · TP ${item.config.risk.takeProfitPct}%`
+                            : item.config.risk.trailingStopPct
+                              ? ` · Trail ${item.config.risk.trailingStopPct}%`
+                              : ''}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        <div
+                          className={`font-semibold ${
+                            m.netProfitPct >= 0
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {formatPct(m.netProfitPct)}
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">
+                          70%: {formatPct(v.trainReturnPct)}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        <div
+                          className={`font-semibold ${
+                            v.testTrades === 0
+                              ? 'text-slate-400 dark:text-slate-500'
+                              : v.testReturnPct >= 0
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {v.testTrades === 0 ? '—' : formatPct(v.testReturnPct)}
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">
+                          {v.testTrades} {v.testTrades === 1 ? 'trade' : 'trades'}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                        {m.winRatePct.toFixed(1)}%
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                        {m.profitFactor >= 99 ? '∞' : m.profitFactor.toFixed(2)}
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                        -{m.maxDrawdownPct.toFixed(1)}%
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                        {m.totalTrades}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyJson(item.id, item.config)}
+                            className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            title="Copy JSON"
+                            aria-label="Copy JSON"
+                          >
+                            {isCopied ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveItem(item.id, item.config)}
+                            className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            title={t(lang, 'saveLibrary')}
+                            aria-label={t(lang, 'saveLibrary')}
+                          >
+                            {isSaved ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                            ) : (
+                              <BookmarkPlus className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onApplyAndBacktest(
+                                item.config,
+                                JSON.stringify(item.config, null, 2),
+                                candleRange
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-md bg-blue-600/10 hover:bg-blue-600 text-blue-600 dark:text-blue-400 hover:text-white border border-blue-600/20 hover:border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t(lang, 'backtestPage')}</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+};

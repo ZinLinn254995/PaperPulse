@@ -1,0 +1,294 @@
+import type {
+  BacktestMetrics,
+  BacktestResult,
+  Candle,
+  EquityPoint,
+  ExitReason,
+  StrategyConfig,
+  TradeRecord,
+} from '../types/trading';
+import { computeStrategyIndicators, evaluateConditionGroup } from './indicators';
+
+export interface BacktestOptions {
+  initialCapital: number;
+  feePct: number; // e.g., 0.1 means 0.1% per side
+  slippagePct?: number; // e.g., 0.05 means 0.05% adverse fill per side
+  startIndex?: number; // optional bar index to start trading after indicator warmup
+}
+
+interface ActiveSimPosition {
+  side: 'long' | 'short';
+  entryTime: number;
+  entryIndex: number;
+  entryPrice: number;
+  quantity: number;
+  notional: number;
+  entryFee: number;
+  peakPrice: number;
+}
+
+export function runBacktest(
+  candles: Candle[],
+  strategy: StrategyConfig,
+  options: BacktestOptions
+): BacktestResult {
+  const initialCapital = Math.max(10, options.initialCapital);
+  const feeRate = Math.max(0, options.feePct) / 100;
+  const slipRate = Math.max(0, options.slippagePct ?? 0) / 100;
+  const indicatorSeries = computeStrategyIndicators(candles, strategy.indicators);
+  const loopStart = Math.max(1, options.startIndex ?? 1);
+
+  if (candles.length < 2 || loopStart >= candles.length) {
+    return {
+      trades: [],
+      equityCurve: [],
+      indicatorSeries,
+      metrics: {
+        initialCapital,
+        finalEquity: initialCapital,
+        netProfit: 0,
+        netProfitPct: 0,
+        buyAndHoldPct: 0,
+        totalTrades: 0,
+        winningTrades: 0,
+        losingTrades: 0,
+        winRatePct: 0,
+        profitFactor: 0,
+        maxDrawdownPct: 0,
+        avgWinPct: 0,
+        avgLossPct: 0,
+        totalFees: 0,
+      },
+    };
+  }
+
+  let cash = initialCapital;
+  let position: ActiveSimPosition | null = null;
+  let lastExitIndex = -999;
+  let peakEquity = initialCapital;
+  let maxDrawdownPct = 0;
+
+  const trades: TradeRecord[] = [];
+  const equityCurve: EquityPoint[] = [];
+
+  const { positionSizePct, stopLossPct, takeProfitPct, trailingStopPct, cooldownCandles = 0 } =
+    strategy.risk;
+
+  const closePosition = (
+    pos: ActiveSimPosition,
+    rawExitPrice: number,
+    exitTime: number,
+    exitIndex: number,
+    reason: ExitReason
+  ) => {
+    const exitPrice =
+      pos.side === 'long'
+        ? rawExitPrice * (1 - slipRate)
+        : rawExitPrice * (1 + slipRate);
+    const exitNotional = pos.quantity * exitPrice;
+    const exitFee = exitNotional * feeRate;
+    const rawPnl =
+      pos.side === 'long'
+        ? (exitPrice - pos.entryPrice) * pos.quantity
+        : (pos.entryPrice - exitPrice) * pos.quantity;
+    const netPnl = rawPnl - pos.entryFee - exitFee;
+    const pnlPct = pos.notional > 0 ? (netPnl / pos.notional) * 100 : 0;
+
+    // Return original margin + net PnL (entryFee already deducted on entry, so add rawPnl - exitFee)
+    cash += pos.notional + rawPnl - exitFee;
+    if (cash < 0) cash = 0;
+
+    const computedSl = stopLossPct
+      ? pos.side === 'long'
+        ? pos.entryPrice * (1 - stopLossPct / 100)
+        : pos.entryPrice * (1 + stopLossPct / 100)
+      : undefined;
+    const computedTp = takeProfitPct
+      ? pos.side === 'long'
+        ? pos.entryPrice * (1 + takeProfitPct / 100)
+        : pos.entryPrice * (1 - takeProfitPct / 100)
+      : undefined;
+
+    trades.push({
+      id: `bt-${trades.length + 1}`,
+      side: pos.side,
+      entryTime: pos.entryTime,
+      exitTime,
+      entryIndex: pos.entryIndex,
+      exitIndex,
+      entryPrice: pos.entryPrice,
+      exitPrice,
+      stopLossPrice: computedSl,
+      takeProfitPrice: computedTp,
+      quantity: pos.quantity,
+      notional: pos.notional,
+      fee: pos.entryFee + exitFee,
+      pnl: netPnl,
+      pnlPct,
+      exitReason: reason,
+    });
+
+    position = null;
+    lastExitIndex = exitIndex;
+  };
+
+  for (let i = loopStart; i < candles.length; i++) {
+    const c = candles[i];
+
+    // 1. Manage existing position (Stop Loss / Take Profit / Trailing Stop / Exit Signal)
+    if (position !== null) {
+      const pos: ActiveSimPosition = position;
+      let exitTriggered: { price: number; reason: ExitReason } | null = null;
+
+      if (pos.side === 'long') {
+        if (c.high > pos.peakPrice) pos.peakPrice = c.high;
+
+        const slPrice = stopLossPct ? pos.entryPrice * (1 - stopLossPct / 100) : null;
+        const tpPrice = takeProfitPct ? pos.entryPrice * (1 + takeProfitPct / 100) : null;
+        const tsPrice = trailingStopPct ? pos.peakPrice * (1 - trailingStopPct / 100) : null;
+
+        // Conservative intrabar ordering: Stop Loss checked before Take Profit
+        if (slPrice !== null && c.low <= slPrice) {
+          exitTriggered = { price: slPrice, reason: 'Stop Loss' };
+        } else if (tsPrice !== null && c.low <= tsPrice && pos.peakPrice > pos.entryPrice) {
+          exitTriggered = { price: tsPrice, reason: 'Trailing Stop' };
+        } else if (tpPrice !== null && c.high >= tpPrice) {
+          exitTriggered = { price: tpPrice, reason: 'Take Profit' };
+        }
+      } else {
+        // Short position
+        if (c.low < pos.peakPrice) pos.peakPrice = c.low;
+
+        const slPrice = stopLossPct ? pos.entryPrice * (1 + stopLossPct / 100) : null;
+        const tpPrice = takeProfitPct ? pos.entryPrice * (1 - takeProfitPct / 100) : null;
+        const tsPrice = trailingStopPct ? pos.peakPrice * (1 + trailingStopPct / 100) : null;
+
+        if (slPrice !== null && c.high >= slPrice) {
+          exitTriggered = { price: slPrice, reason: 'Stop Loss' };
+        } else if (tsPrice !== null && c.high >= tsPrice && pos.peakPrice < pos.entryPrice) {
+          exitTriggered = { price: tsPrice, reason: 'Trailing Stop' };
+        } else if (tpPrice !== null && c.low <= tpPrice) {
+          exitTriggered = { price: tpPrice, reason: 'Take Profit' };
+        }
+      }
+
+      if (!exitTriggered && strategy.exit) {
+        const exitEval = evaluateConditionGroup(strategy.exit, candles, indicatorSeries, i);
+        if (exitEval.matched) {
+          exitTriggered = { price: c.close, reason: 'Signal' };
+        }
+      }
+
+      if (exitTriggered) {
+        closePosition(pos, exitTriggered.price, c.time, i, exitTriggered.reason);
+      }
+    }
+
+    // 2. Check for new entry if currently flat and cooldown elapsed
+    if (position === null && i - lastExitIndex > cooldownCandles && cash > 10) {
+      const entryEval = evaluateConditionGroup(strategy.entry, candles, indicatorSeries, i);
+      if (entryEval.matched) {
+        const entryFillPrice =
+          strategy.side === 'long' ? c.close * (1 + slipRate) : c.close * (1 - slipRate);
+        const allocation = cash * (Math.min(100, Math.max(1, positionSizePct)) / 100);
+        const notional = allocation / (1 + feeRate);
+        const entryFee = notional * feeRate;
+        const quantity = entryFillPrice > 0 ? notional / entryFillPrice : 0;
+
+        if (quantity > 0 && notional > 1) {
+          cash -= notional + entryFee;
+          position = {
+            side: strategy.side,
+            entryTime: c.time,
+            entryIndex: i,
+            entryPrice: entryFillPrice,
+            quantity,
+            notional,
+            entryFee,
+            peakPrice: entryFillPrice,
+          };
+        }
+      }
+    }
+
+    // 3. Mark-to-market equity point
+    let equity = cash;
+    if (position !== null) {
+      const pos: ActiveSimPosition = position;
+      const unrealized =
+        pos.side === 'long'
+          ? (c.close - pos.entryPrice) * pos.quantity
+          : (pos.entryPrice - c.close) * pos.quantity;
+      equity = Math.max(0, cash + pos.notional + unrealized);
+    }
+
+    if (equity > peakEquity) peakEquity = equity;
+    const ddPct = peakEquity > 0 ? ((peakEquity - equity) / peakEquity) * 100 : 0;
+    if (ddPct > maxDrawdownPct) maxDrawdownPct = ddPct;
+
+    equityCurve.push({
+      time: c.time,
+      equity,
+      drawdownPct: ddPct,
+    });
+  }
+
+  // Close any open position at the final bar close so metrics reflect realized performance
+  if (position !== null) {
+    const lastIdx = candles.length - 1;
+    const lastCandle = candles[lastIdx];
+    closePosition(position, lastCandle.close, lastCandle.time, lastIdx, 'End of Data');
+    if (equityCurve.length > 0) {
+      equityCurve[equityCurve.length - 1].equity = cash;
+    }
+  }
+
+  const finalEquity = cash;
+  const netProfit = finalEquity - initialCapital;
+  const netProfitPct = (netProfit / initialCapital) * 100;
+  const bhStartCandle = candles[Math.max(0, loopStart - 1)];
+  const buyAndHoldPct =
+    bhStartCandle && bhStartCandle.close > 0
+      ? ((candles[candles.length - 1].close - bhStartCandle.close) / bhStartCandle.close) * 100
+      : 0;
+
+  const winningTrades = trades.filter((t) => t.pnl > 0);
+  const losingTrades = trades.filter((t) => t.pnl <= 0);
+  const grossProfit = winningTrades.reduce((acc, t) => acc + t.pnl, 0);
+  const grossLoss = Math.abs(losingTrades.reduce((acc, t) => acc + t.pnl, 0));
+  const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? 99 : 0;
+  const winRatePct = trades.length > 0 ? (winningTrades.length / trades.length) * 100 : 0;
+  const avgWinPct =
+    winningTrades.length > 0
+      ? winningTrades.reduce((acc, t) => acc + t.pnlPct, 0) / winningTrades.length
+      : 0;
+  const avgLossPct =
+    losingTrades.length > 0
+      ? losingTrades.reduce((acc, t) => acc + t.pnlPct, 0) / losingTrades.length
+      : 0;
+  const totalFees = trades.reduce((acc, t) => acc + t.fee, 0);
+
+  const metrics: BacktestMetrics = {
+    initialCapital,
+    finalEquity,
+    netProfit,
+    netProfitPct,
+    buyAndHoldPct,
+    totalTrades: trades.length,
+    winningTrades: winningTrades.length,
+    losingTrades: losingTrades.length,
+    winRatePct,
+    profitFactor,
+    maxDrawdownPct,
+    avgWinPct,
+    avgLossPct,
+    totalFees,
+  };
+
+  return {
+    trades,
+    equityCurve,
+    metrics,
+    indicatorSeries,
+  };
+}
