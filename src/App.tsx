@@ -47,6 +47,8 @@ import { StrategyFinderView } from './components/StrategyFinderView';
 import { SavedStrategiesBar, StrategyRulesPanel } from './components/StrategyLibrarySection';
 import { LiveTestView } from './components/LiveTestView';
 import { LiveTestModal } from './components/LiveTestModal';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { t } from './lib/i18n';
 
 const STORAGE_KEYS = {
@@ -175,6 +177,10 @@ export default function App() {
     if (isDark) root.classList.add('dark');
     else root.classList.remove('dark');
     localStorage.setItem(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', isDark ? '#0B111A' : '#FFFFFF');
+    }
   }, [isDark]);
 
   useEffect(() => {
@@ -386,6 +392,7 @@ export default function App() {
 
         {/* Clean Action Controls */}
         <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton />
           <button
             type="button"
             onClick={() => setIsDark((d) => !d)}
@@ -1092,6 +1099,7 @@ export default function App() {
         onCreate={handleCreateLiveTest}
         lang={lang}
       />
+      <OfflineIndicator />
     </div>
   );
 }
