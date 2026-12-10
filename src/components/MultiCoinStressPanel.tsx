@@ -241,9 +241,9 @@ export const MultiCoinStressPanel: React.FC<MultiCoinStressPanelProps> = ({
 
       {/* Results Table */}
       {sortedRows.length > 0 && (
-        <div className="overflow-x-auto max-h-[300px] overflow-y-auto">
+        <div className="overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-slate-50 dark:bg-[#0D131D] text-slate-500 border-b border-slate-200 dark:border-slate-800">
+            <thead className="bg-slate-50 dark:bg-[#0D131D] text-slate-500 border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="text-left font-medium px-4 py-2 whitespace-nowrap">Pair</th>
                 <th className="text-left font-medium px-3 py-2 whitespace-nowrap">Regime</th>

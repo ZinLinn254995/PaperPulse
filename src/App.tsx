@@ -820,40 +820,50 @@ export default function App() {
             {/* UNIFIED BACKTEST WORKBENCH */}
             <section className="border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-[#111824] overflow-hidden">
               {/* Row 1: Active Strategy Identity & Primary Actions */}
-              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {activeStrategy.name}
+              <div className="px-3.5 sm:px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                <div className="flex items-start lg:items-center justify-between lg:justify-start gap-2.5 min-w-0">
+                  <div className="min-w-0 flex-1 lg:flex-initial space-y-0.5">
+                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words sm:truncate">
+                      {activeStrategy.name}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs font-mono text-slate-500 tabular-nums">
+                      <span
+                        className={
+                          activeStrategy.side === 'long'
+                            ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                            : 'text-rose-600 dark:text-rose-400 font-semibold'
+                        }
+                      >
+                        {activeStrategy.side.toUpperCase()}
                       </span>
-                      <span className="text-xs font-mono text-slate-500 tabular-nums whitespace-nowrap">
-                        <span
-                          className={
-                            activeStrategy.side === 'long'
-                              ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                              : 'text-rose-600 dark:text-rose-400 font-semibold'
-                          }
-                        >
-                          {activeStrategy.side.toUpperCase()}
-                        </span>
-                        {activeStrategy.risk.stopLossPct !== undefined
-                          ? ` · SL ${activeStrategy.risk.stopLossPct}%`
-                          : ''}
-                        {activeStrategy.risk.takeProfitPct !== undefined
-                          ? ` · TP ${activeStrategy.risk.takeProfitPct}%`
-                          : activeStrategy.risk.trailingStopPct !== undefined
-                            ? ` · TS ${activeStrategy.risk.trailingStopPct}%`
-                            : ''}
-                        {activeAllowedRegimes && (
+                      {activeStrategy.risk.stopLossPct !== undefined && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>SL {activeStrategy.risk.stopLossPct}%</span>
+                        </>
+                      )}
+                      {activeStrategy.risk.takeProfitPct !== undefined ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>TP {activeStrategy.risk.takeProfitPct}%</span>
+                        </>
+                      ) : activeStrategy.risk.trailingStopPct !== undefined ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>TS {activeStrategy.risk.trailingStopPct}%</span>
+                        </>
+                      ) : null}
+                      {activeAllowedRegimes && (
+                        <>
+                          <span aria-hidden="true">·</span>
                           <span
                             className="text-blue-600 dark:text-blue-400 font-medium"
                             title="Active Market Regime Entry Guard"
                           >
-                            {` · Guard: ${formatRegimeGuardShort(activeAllowedRegimes)}`}
+                            Guard: {formatRegimeGuardShort(activeAllowedRegimes)}
                           </span>
-                        )}
-                      </span>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -862,7 +872,7 @@ export default function App() {
                     onClick={() =>
                       handleSaveToLibrary(activeStrategy, JSON.stringify(activeStrategy, null, 2))
                     }
-                    className={`inline-flex items-center justify-center h-7 w-7 rounded-md border transition-colors shrink-0 cursor-pointer ${
+                    className={`inline-flex items-center justify-center h-8 w-8 sm:h-7 sm:w-7 rounded-md border transition-colors shrink-0 cursor-pointer ${
                       isActiveSaved
                         ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                         : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -878,13 +888,13 @@ export default function App() {
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto shrink-0">
                   {/* Split Copy AI Prompt | View Prompt */}
-                  <div className="inline-flex items-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] overflow-hidden shrink-0">
+                  <div className="col-span-2 order-2 sm:order-1 inline-flex items-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] overflow-hidden w-full sm:w-auto shrink-0">
                     <button
                       type="button"
                       onClick={handleCopyPrompt}
-                      className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 sm:px-2.5 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       {copiedPrompt ? (
                         <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -896,7 +906,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setPromptDialogOpen(true)}
-                      className="h-8 px-2 border-l border-slate-300 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      className="inline-flex items-center justify-center h-9 sm:h-8 px-3 sm:px-2 border-l border-slate-300 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
                       title={t(lang, 'viewPrompt')}
                       aria-label={t(lang, 'viewPrompt')}
                     >
@@ -908,7 +918,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => openPasteDialog(true)}
-                    className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-md bg-blue-600 hover:bg-blue-700 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="order-1 sm:order-2 inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 text-xs font-semibold rounded-md bg-blue-600 hover:bg-blue-700 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
                     <span>{t(lang, 'pasteStrategy')}</span>
@@ -918,7 +928,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setLiveTestModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#162032] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="order-1 sm:order-3 inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 sm:px-2.5 text-xs font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#162032] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Play className="w-3 h-3 text-emerald-500 fill-current shrink-0" />
                     <span>{t(lang, 'liveTestPage')}</span>
@@ -927,51 +937,61 @@ export default function App() {
               </div>
 
               {/* Row 2: Compact Market & Backtest Controls */}
-              <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D131D]/60 flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <CustomSelect
-                    value={symbol}
-                    options={SYMBOL_OPTIONS}
-                    onChange={setSymbol}
-                    ariaLabel={t(lang, 'pair')}
-                    mono
-                    minMenuWidth={185}
-                    className="shrink-0"
-                  />
+              <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D131D]/60 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2">
+                <div className="flex flex-col md:flex-row md:items-center gap-2 min-w-0 w-full xl:w-auto">
+                  <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 w-full md:flex-1 xl:w-auto xl:flex-initial">
+                    <CustomSelect
+                      value={symbol}
+                      options={SYMBOL_OPTIONS}
+                      onChange={setSymbol}
+                      ariaLabel={t(lang, 'pair')}
+                      mono
+                      minMenuWidth={185}
+                      className="shrink-0"
+                      triggerClassName="h-9 lg:h-8 px-2 sm:px-2.5 gap-1 sm:gap-2 text-[11px] sm:text-xs"
+                    />
 
-                  <div className="flex items-center p-0.5 h-8 rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
-                    {TIMEFRAMES.map((tf) => (
-                      <button
-                        key={tf}
-                        type="button"
-                        onClick={() => setTimeframe(tf)}
-                        className={`px-2.5 h-full text-xs font-mono font-medium rounded transition-colors cursor-pointer ${
-                          timeframe === tf
-                            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                            : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
-                        }`}
-                      >
-                        {tf}
-                      </button>
-                    ))}
+                    <div className="grid grid-cols-6 xl:inline-flex items-center p-0.5 h-9 lg:h-8 flex-1 xl:flex-initial min-w-0 rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
+                      {TIMEFRAMES.map((tf) => (
+                        <button
+                          key={tf}
+                          type="button"
+                          onClick={() => setTimeframe(tf)}
+                          className={`inline-flex items-center justify-center px-0.5 sm:px-1 xl:px-2 h-full text-[11px] sm:text-xs font-mono font-medium rounded transition-colors whitespace-nowrap min-w-0 cursor-pointer ${
+                            timeframe === tf
+                              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                              : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          {tf}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <CandleRangeControl
                     value={candleLimit}
                     timeframe={timeframe}
                     onChange={setCandleLimit}
+                    fullWidthMobile
                   />
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 w-full xl:w-auto shrink-0">
                   {/* Settings Popover */}
-                  <div className="relative" ref={settingsRef}>
+                  <div className="relative shrink-0" ref={settingsRef}>
                     <button
                       type="button"
                       onClick={() => setSettingsOpen((o) => !o)}
-                      className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-mono text-slate-600 dark:text-slate-300 rounded-md border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 h-9 lg:h-8 px-2.5 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-200 lg:text-slate-600 lg:dark:text-slate-300 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] xl:bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+                      title={`Capital $${initialCapital} · Fee ${feePct}% · Slippage ${slippagePct}%`}
                     >
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span className="sm:hidden">
+                        {initialCapital >= 1000
+                          ? `$${(initialCapital / 1000).toFixed(initialCapital % 1000 === 0 ? 0 : 1)}k`
+                          : `$${initialCapital}`}
+                      </span>
                       <span className="hidden sm:inline">
                         {initialCapital >= 1000
                           ? `$${(initialCapital / 1000).toFixed(initialCapital % 1000 === 0 ? 0 : 1)}k`
@@ -981,7 +1001,7 @@ export default function App() {
                     </button>
 
                     {settingsOpen && (
-                      <div className="absolute right-0 mt-2 w-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2B] shadow-xl p-3.5 space-y-3 z-30">
+                      <div className="absolute left-0 xl:left-auto xl:right-0 mt-2 w-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2B] shadow-xl p-3.5 space-y-3 z-30">
                         <div className="grid grid-cols-3 gap-2">
                           <div className="space-y-1">
                             <label className="block text-[11px] font-medium text-slate-500 whitespace-nowrap">
@@ -1050,25 +1070,27 @@ export default function App() {
                   </div>
 
                   {/* Split Copy Backtest Result Control */}
-                  <div className="inline-flex items-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] overflow-hidden">
+                  <div className="flex xl:inline-flex flex-1 xl:flex-initial items-center h-9 lg:h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] xl:bg-slate-50 xl:dark:bg-[#0D131D] overflow-hidden min-w-0">
                     <button
                       type="button"
                       onClick={handleCopyReport}
                       disabled={loading || !isCandlesSynced}
-                      className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
+                      className="flex-1 xl:flex-initial inline-flex items-center justify-center gap-1.5 h-full px-3 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap min-w-0 cursor-pointer"
                     >
                       {copiedReport ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-500" />
+                        <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                       ) : (
-                        <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                        <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                       )}
-                      {copiedReport ? t(lang, 'copiedBacktestResult') : t(lang, 'copyBacktestResult')}
+                      <span className="truncate">
+                        {copiedReport ? t(lang, 'copiedBacktestResult') : t(lang, 'copyBacktestResult')}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setReportDialogOpen(true)}
                       disabled={loading || !isCandlesSynced}
-                      className="h-8 px-2.5 border-l border-slate-300 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer"
+                      className="inline-flex items-center justify-center h-full px-3 xl:px-2.5 border-l border-slate-300 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors shrink-0 cursor-pointer"
                       title={t(lang, 'previewAiReport')}
                       aria-label={t(lang, 'previewAiReport')}
                     >
@@ -1164,151 +1186,183 @@ export default function App() {
                 )}
               </div>
 
-              {/* Tabbed Footer: Trade Ledger | Equity Curve | Regime | Rules */}
+              {/* Tabbed Footer: Trade Ledger | Equity Curve | Regime | Multi-Coin | Rules */}
               <div>
-                <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-4">
-                    <button
-                      type="button"
-                      onClick={() => setResultTab('trades')}
-                      className={`text-xs font-semibold pb-0.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                        resultTab === 'trades'
-                          ? 'border-blue-500 text-slate-900 dark:text-slate-100'
-                          : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                      }`}
+                <div className="border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between">
+                  <div className="relative min-w-0">
+                    <div
+                      role="tablist"
+                      aria-label="Backtest detail views"
+                      className="relative z-10 flex items-center gap-1 lg:gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pl-2 pr-6 lg:px-4 -mb-px"
                     >
-                      {t(lang, 'tradeHistory')} ({result.trades.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setResultTab('equity')}
-                      className={`text-xs font-semibold pb-0.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                        resultTab === 'equity'
-                          ? 'border-blue-500 text-slate-900 dark:text-slate-100'
-                          : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      {t(lang, 'equityCurve')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setResultTab('regime')}
-                      className={`text-xs font-semibold pb-0.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                        resultTab === 'regime'
-                          ? 'border-blue-500 text-slate-900 dark:text-slate-100'
-                          : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      {t(lang, 'regimeAnalysis')}
-                      {activeAllowedRegimes && (
-                        <span className="ml-1 font-mono text-[11px] text-blue-600 dark:text-blue-400">
-                          ({activeAllowedRegimes.length}/4)
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={resultTab === 'trades'}
+                        onClick={() => setResultTab('trades')}
+                        className={`inline-flex items-center shrink-0 h-11 lg:h-10 px-2.5 lg:px-0 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer active:bg-slate-100/70 dark:active:bg-slate-800/50 lg:active:bg-transparent ${
+                          resultTab === 'trades'
+                            ? 'border-blue-500 text-slate-900 dark:text-slate-100'
+                            : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        <span>{t(lang, 'tradeHistory')}</span>
+                        <span className="ml-1 font-mono tabular-nums text-[11px] opacity-80">
+                          ({result.trades.length})
                         </span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setResultTab('multicoin')}
-                      className={`text-xs font-semibold pb-0.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                        resultTab === 'multicoin'
-                          ? 'border-blue-500 text-slate-900 dark:text-slate-100'
-                          : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      {t(lang, 'multiCoinStress')}
-                      {multiCoinSummary && multiCoinSummary.evaluatedCount > 0 && (
-                        <span
-                          className={`ml-1 font-mono text-[11px] ${
-                            multiCoinSummary.verdict === 'robust'
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : multiCoinSummary.verdict === 'mixed'
-                                ? 'text-amber-600 dark:text-amber-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                          }`}
-                        >
-                          ({multiCoinSummary.profitableCount}/{multiCoinSummary.evaluatedCount})
-                        </span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setResultTab('rules')}
-                      className={`text-xs font-semibold pb-0.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                        resultTab === 'rules'
-                          ? 'border-blue-500 text-slate-900 dark:text-slate-100'
-                          : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      {t(lang, 'strategyRules')}
-                    </button>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={resultTab === 'equity'}
+                        onClick={() => setResultTab('equity')}
+                        className={`inline-flex items-center shrink-0 h-11 lg:h-10 px-2.5 lg:px-0 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer active:bg-slate-100/70 dark:active:bg-slate-800/50 lg:active:bg-transparent ${
+                          resultTab === 'equity'
+                            ? 'border-blue-500 text-slate-900 dark:text-slate-100'
+                            : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        {t(lang, 'equityCurve')}
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={resultTab === 'regime'}
+                        onClick={() => setResultTab('regime')}
+                        className={`inline-flex items-center shrink-0 h-11 lg:h-10 px-2.5 lg:px-0 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer active:bg-slate-100/70 dark:active:bg-slate-800/50 lg:active:bg-transparent ${
+                          resultTab === 'regime'
+                            ? 'border-blue-500 text-slate-900 dark:text-slate-100'
+                            : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        <span>{t(lang, 'regimeAnalysis')}</span>
+                        {activeAllowedRegimes && (
+                          <span className="ml-1 font-mono tabular-nums text-[11px] text-blue-600 dark:text-blue-400">
+                            ({activeAllowedRegimes.length}/4)
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={resultTab === 'multicoin'}
+                        onClick={() => setResultTab('multicoin')}
+                        className={`inline-flex items-center shrink-0 h-11 lg:h-10 px-2.5 lg:px-0 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer active:bg-slate-100/70 dark:active:bg-slate-800/50 lg:active:bg-transparent ${
+                          resultTab === 'multicoin'
+                            ? 'border-blue-500 text-slate-900 dark:text-slate-100'
+                            : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        <span>{t(lang, 'multiCoinStress')}</span>
+                        {multiCoinSummary && multiCoinSummary.evaluatedCount > 0 && (
+                          <span
+                            className={`ml-1 font-mono tabular-nums text-[11px] ${
+                              multiCoinSummary.verdict === 'robust'
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : multiCoinSummary.verdict === 'mixed'
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            ({multiCoinSummary.profitableCount}/{multiCoinSummary.evaluatedCount})
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={resultTab === 'rules'}
+                        onClick={() => setResultTab('rules')}
+                        className={`inline-flex items-center shrink-0 h-11 lg:h-10 px-2.5 lg:px-0 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer active:bg-slate-100/70 dark:active:bg-slate-800/50 lg:active:bg-transparent ${
+                          resultTab === 'rules'
+                            ? 'border-blue-500 text-slate-900 dark:text-slate-100'
+                            : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        {t(lang, 'strategyRules')}
+                      </button>
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-0 top-0 bottom-px z-20 w-7 bg-gradient-to-l from-white dark:from-[#111824] to-transparent lg:hidden"
+                    />
                   </div>
 
                   {resultTab !== 'trades' &&
                     resultTab !== 'rules' &&
                     resultTab !== 'multicoin' &&
                     regimeSnapshot.current && (
-                    <button
-                      type="button"
-                      onClick={() => setResultTab('regime')}
-                      className="inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                      title={regimeSnapshot.current.guidance}
-                    >
-                      <span>Now:</span>
-                      <span
-                        className={`inline-flex items-center gap-1 font-semibold ${getRegimeColorClass(
-                          regimeSnapshot.current.regime
-                        )}`}
-                      >
-                        {renderRegimeIcon(regimeSnapshot.current.regime, 'w-3 h-3 shrink-0')}
-                        <span>{regimeSnapshot.current.label}</span>
-                      </span>
-                      <span className="text-slate-400 dark:text-slate-600">
-                        · ADX {regimeSnapshot.current.adx.toFixed(1)}
-                      </span>
-                    </button>
-                  )}
+                      <div className="px-3.5 py-2 lg:px-0 lg:pr-4 lg:py-0 border-t border-slate-200/80 dark:border-slate-800/80 lg:border-t-0 bg-slate-50/60 dark:bg-[#0D131D]/50 lg:bg-transparent shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setResultTab('regime')}
+                          className="w-full lg:w-auto flex items-center justify-between lg:justify-end gap-2 text-xs lg:text-[11px] font-mono tabular-nums text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                          title={regimeSnapshot.current.guidance}
+                        >
+                          <span className="inline-flex items-center gap-1.5 min-w-0">
+                            <span className="shrink-0">Now:</span>
+                            <span
+                              className={`inline-flex items-center gap-1 font-semibold truncate ${getRegimeColorClass(
+                                regimeSnapshot.current.regime
+                              )}`}
+                            >
+                              {renderRegimeIcon(regimeSnapshot.current.regime, 'w-3.5 h-3.5 lg:w-3 lg:h-3 shrink-0')}
+                              <span className="truncate">{regimeSnapshot.current.label}</span>
+                            </span>
+                          </span>
+                          <span className="text-slate-400 dark:text-slate-500 shrink-0">
+                            <span className="hidden lg:inline">· </span>
+                            ADX {regimeSnapshot.current.adx.toFixed(1)}
+                          </span>
+                        </button>
+                      </div>
+                    )}
 
                   {resultTab === 'trades' && (
-                    <div className="flex items-center gap-0.5 p-0.5 rounded bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
-                      {(['all', 'win', 'loss'] as const).map((f) => (
-                        <button
-                          key={f}
-                          type="button"
-                          onClick={() => setTradeFilter(f)}
-                          className={`px-2 py-0.5 text-[11px] font-medium rounded capitalize transition-colors cursor-pointer ${
-                            tradeFilter === f
-                              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                              : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
-                          }`}
-                        >
-                          {f}
-                        </button>
-                      ))}
+                    <div className="px-3.5 py-2 lg:px-0 lg:pr-4 lg:py-0 border-t border-slate-200/80 dark:border-slate-800/80 lg:border-t-0 bg-slate-50/60 dark:bg-[#0D131D]/50 lg:bg-transparent shrink-0">
+                      <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto items-center gap-0.5 p-0.5 rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
+                        {(['all', 'win', 'loss'] as const).map((f) => (
+                          <button
+                            key={f}
+                            type="button"
+                            onClick={() => setTradeFilter(f)}
+                            className={`h-8 lg:h-6 px-3 lg:px-2 text-xs lg:text-[11px] font-medium rounded capitalize transition-colors whitespace-nowrap cursor-pointer ${
+                              tradeFilter === f
+                                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                                : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                            }`}
+                          >
+                            {f}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   )}
 
                   {resultTab === 'rules' && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={handleCopyActiveStrategyJson}
-                        className="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-medium rounded border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        {copiedStrategyJson ? (
-                          <Check className="w-3 h-3 text-emerald-500" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                        <span>{copiedStrategyJson ? t(lang, 'copied') : 'Copy JSON'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openPasteDialog(false)}
-                        className="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-medium rounded border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        <Code2 className="w-3 h-3" />
-                        <span>{t(lang, 'editJson')}</span>
-                      </button>
+                    <div className="px-3.5 py-2 lg:px-0 lg:pr-4 lg:py-0 border-t border-slate-200/80 dark:border-slate-800/80 lg:border-t-0 bg-slate-50/60 dark:bg-[#0D131D]/50 lg:bg-transparent shrink-0">
+                      <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-2 lg:gap-1.5">
+                        <button
+                          type="button"
+                          onClick={handleCopyActiveStrategyJson}
+                          className="inline-flex items-center justify-center gap-1.5 lg:gap-1 h-9 lg:h-7 px-3 lg:px-2 text-xs lg:text-[11px] font-medium rounded-md lg:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] lg:bg-transparent text-slate-700 dark:text-slate-200 lg:text-slate-600 lg:dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          {copiedStrategyJson ? (
+                            <Check className="w-3.5 h-3.5 lg:w-3 lg:h-3 text-emerald-500 shrink-0" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5 lg:w-3 lg:h-3 shrink-0" />
+                          )}
+                          <span>{copiedStrategyJson ? t(lang, 'copied') : 'Copy JSON'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openPasteDialog(false)}
+                          className="inline-flex items-center justify-center gap-1.5 lg:gap-1 h-9 lg:h-7 px-3 lg:px-2 text-xs lg:text-[11px] font-medium rounded-md lg:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] lg:bg-transparent text-slate-700 dark:text-slate-200 lg:text-slate-600 lg:dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <Code2 className="w-3.5 h-3.5 lg:w-3 lg:h-3 shrink-0" />
+                          <span>{t(lang, 'editJson')}</span>
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1319,9 +1373,9 @@ export default function App() {
                       {t(lang, 'noTradesYet')}
                     </div>
                   ) : (
-                    <div className="overflow-x-auto max-h-[240px] overflow-y-auto">
+                    <div className="overflow-x-auto">
                       <table className="w-full text-xs">
-                        <thead className="sticky top-0 bg-slate-50 dark:bg-[#0D131D] text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                        <thead className="bg-slate-50 dark:bg-[#0D131D] text-slate-500 border-b border-slate-200 dark:border-slate-800">
                           <tr>
                             <th className="text-left font-medium px-4 py-2 whitespace-nowrap">
                               Entry Time

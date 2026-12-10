@@ -3,6 +3,7 @@ import { Eye, EyeOff, Maximize, Maximize2, Minimize, RotateCcw, ZoomIn, ZoomOut 
 import type { Candle, IndicatorSpec, OpenPosition, TradeRecord } from '../types/trading';
 import type { IndicatorSeriesMap } from '../lib/indicators';
 import { formatPrice, formatTimestamp, formatUsd } from '../lib/marketApi';
+import { CustomSelect } from './CustomSelect';
 
 export interface ChartPositionSetup {
   id?: string;
@@ -24,6 +25,11 @@ const STYLE_OPTIONS: { id: TradeVisualStyle; label: string }[] = [
   { id: 'glow', label: 'Glow' },
   { id: 'wave', label: 'Wave' },
 ];
+
+const STYLE_SELECT_OPTIONS = STYLE_OPTIONS.map((opt) => ({
+  value: opt.id,
+  label: opt.label,
+}));
 
 interface CandlestickChartProps {
   candles: Candle[];
@@ -1488,83 +1494,142 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
       }
     >
       {/* Top OHLCV Legend + 4-Mode Highlight Style Switcher + View Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-200 dark:border-slate-800/80 text-xs shrink-0">
-        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 font-mono tabular-nums text-slate-600 dark:text-slate-400">
-          {activeCandle ? (
-            <>
-              <span className="text-slate-500">{formatTimestamp(activeCandle.time)}</span>
-              <span>
-                O <span className="text-slate-900 dark:text-slate-100">{formatPrice(activeCandle.open)}</span>
-              </span>
-              <span>
-                H <span className="text-emerald-600 dark:text-emerald-400">{formatPrice(activeCandle.high)}</span>
-              </span>
-              <span>
-                L <span className="text-rose-600 dark:text-rose-400">{formatPrice(activeCandle.low)}</span>
-              </span>
-              <span>
-                C{' '}
-                <span
-                  className={`font-semibold ${
-                    activeCandle.close >= activeCandle.open
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-rose-600 dark:text-rose-400'
-                  }`}
-                >
-                  {formatPrice(activeCandle.close)}
-                </span>
-              </span>
-              {overlayLines.slice(0, 4).map((line) => {
-                const v = line.values[activeIdx];
-                return (
-                  <span key={line.key} className="inline-flex items-center gap-1">
-                    <span className="inline-block w-2 h-0.5" style={{ backgroundColor: line.color }} />
-                    <span>{line.key}</span>
-                    <span className="text-slate-900 dark:text-slate-100">{formatPrice(v)}</span>
+      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between border-b border-slate-200 dark:border-slate-800/80 text-xs shrink-0">
+        {/* OHLCV & Active Indicator Readout Strip */}
+        <div className="relative min-w-0 xl:flex-1">
+          <div className="flex items-center gap-x-2.5 sm:gap-x-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden whitespace-nowrap pl-3 pr-7 xl:px-3 py-2 font-mono tabular-nums text-[11px] sm:text-xs text-slate-600 dark:text-slate-400">
+            {activeCandle ? (
+              <>
+                <span className="text-slate-500 shrink-0">{formatTimestamp(activeCandle.time)}</span>
+                <span className="shrink-0">
+                  O{' '}
+                  <span className="text-slate-900 dark:text-slate-100">
+                    {formatPrice(activeCandle.open)}
                   </span>
-                );
-              })}
-            </>
-          ) : (
-            <span>Waiting for market candles...</span>
-          )}
+                </span>
+                <span className="shrink-0">
+                  H{' '}
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    {formatPrice(activeCandle.high)}
+                  </span>
+                </span>
+                <span className="shrink-0">
+                  L{' '}
+                  <span className="text-rose-600 dark:text-rose-400">
+                    {formatPrice(activeCandle.low)}
+                  </span>
+                </span>
+                <span className="shrink-0">
+                  C{' '}
+                  <span
+                    className={`font-semibold ${
+                      activeCandle.close >= activeCandle.open
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {formatPrice(activeCandle.close)}
+                  </span>
+                </span>
+                {overlayLines.slice(0, 4).map((line) => {
+                  const v = line.values[activeIdx];
+                  return (
+                    <span key={line.key} className="inline-flex items-center gap-1 shrink-0">
+                      <span
+                        className="inline-block w-2 h-0.5 shrink-0"
+                        style={{ backgroundColor: line.color }}
+                      />
+                      <span>{line.key}</span>
+                      <span className="text-slate-900 dark:text-slate-100">{formatPrice(v)}</span>
+                    </span>
+                  );
+                })}
+              </>
+            ) : (
+              <span>Waiting for market candles...</span>
+            )}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 top-0 bottom-0 w-6 bg-gradient-to-l from-white dark:from-[#111824] to-transparent xl:hidden"
+          />
         </div>
 
         {/* Highlight Mode Switcher + Zoom/Auto Controls */}
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div className="px-3 py-1.5 xl:py-0 xl:pl-2 xl:pr-3 border-t border-slate-200/80 dark:border-slate-800/80 xl:border-t-0 bg-slate-50/70 dark:bg-[#0D131D]/60 xl:bg-transparent flex items-center justify-between xl:justify-end gap-2 shrink-0">
           {tradeItems.length > 0 && (
-            <div className="inline-flex items-center p-0.5 rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
-              {STYLE_OPTIONS.map((opt) => (
+            <>
+              {/* Mobile (< sm): Compact unified Visibility + Style dropdown */}
+              <div className="sm:hidden inline-flex items-center h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] overflow-hidden shrink-0">
                 <button
-                  key={opt.id}
                   type="button"
-                  onClick={() => handleSelectStyle(opt.id)}
-                  className={`h-6 px-2 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    showTrades && visualStyle === opt.id
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                  onClick={() => setShowTrades((v) => !v)}
+                  className={`h-full w-8 inline-flex items-center justify-center border-r border-slate-200 dark:border-slate-700/80 transition-colors shrink-0 cursor-pointer ${
+                    showTrades
+                      ? 'text-blue-600 dark:text-blue-400 bg-blue-500/[0.06] dark:bg-blue-500/10'
+                      : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
+                  title={showTrades ? 'Hide highlights' : 'Show highlights'}
+                  aria-label={showTrades ? 'Hide highlights' : 'Show highlights'}
                 >
-                  {opt.label}
+                  {showTrades ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                 </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setShowTrades((v) => !v)}
-                className={`h-6 w-6 inline-flex items-center justify-center rounded transition-colors shrink-0 cursor-pointer ${
-                  showTrades
-                    ? 'text-blue-600 dark:text-blue-400'
-                    : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
-                title={showTrades ? 'Hide highlights' : 'Show highlights'}
-                aria-label={showTrades ? 'Hide highlights' : 'Show highlights'}
-              >
-                {showTrades ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-              </button>
-            </div>
+                <CustomSelect
+                  value={visualStyle}
+                  options={STYLE_SELECT_OPTIONS}
+                  onChange={handleSelectStyle}
+                  ariaLabel="Trade highlight style"
+                  variant="embedded"
+                  minMenuWidth={112}
+                  triggerClassName={`px-2 gap-1 text-[11px] ${
+                    showTrades ? '' : 'opacity-50'
+                  }`}
+                />
+              </div>
+
+              {/* Tablet & Desktop (sm+): Segmented 4-Mode Switcher + Visibility Toggle */}
+              <div className="hidden sm:inline-flex items-center p-0.5 h-8 xl:h-7 rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800 shrink-0">
+                {STYLE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleSelectStyle(opt.id)}
+                    className={`inline-flex items-center justify-center h-full px-2.5 xl:px-2 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      showTrades && visualStyle === opt.id
+                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
+                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                <div
+                  className="h-3.5 w-px bg-slate-200 dark:bg-slate-700/80 mx-0.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowTrades((v) => !v)}
+                  className={`h-full w-7 xl:w-6 inline-flex items-center justify-center rounded transition-colors shrink-0 cursor-pointer ${
+                    showTrades
+                      ? 'text-blue-600 dark:text-blue-400'
+                      : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
+                  title={showTrades ? 'Hide highlights' : 'Show highlights'}
+                  aria-label={showTrades ? 'Hide highlights' : 'Show highlights'}
+                >
+                  {showTrades ? (
+                    <Eye className="w-3.5 h-3.5 xl:w-3 xl:h-3" />
+                  ) : (
+                    <EyeOff className="w-3.5 h-3.5 xl:w-3 xl:h-3" />
+                  )}
+                </button>
+              </div>
+            </>
           )}
 
-          <div className="flex items-center gap-0.5">
+          {/* Unified View Controls Group (Zoom | Auto | Reset | Fullscreen) */}
+          <div className="inline-flex items-center h-8 xl:h-7 rounded-md border border-slate-300 dark:border-slate-700 xl:border-transparent bg-white dark:bg-[#111824] xl:bg-transparent divide-x divide-slate-200 dark:divide-slate-700/80 xl:divide-x-0 xl:gap-0.5 overflow-hidden ml-auto xl:ml-0 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -1573,7 +1638,7 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
                 setBarsVisible(nextBars);
                 setRightIdx(clampRight(center + nextBars * 0.5, nextBars));
               }}
-              className="h-7 w-7 inline-flex items-center justify-center rounded text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="h-full w-8 xl:w-7 inline-flex items-center justify-center xl:rounded text-slate-600 dark:text-slate-300 xl:text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               title="Zoom in"
               aria-label="Zoom in"
             >
@@ -1588,7 +1653,7 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
                 setBarsVisible(nextBars);
                 setRightIdx(clampRight(center + nextBars * 0.5, nextBars));
               }}
-              className="h-7 w-7 inline-flex items-center justify-center rounded text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="h-full w-8 xl:w-7 inline-flex items-center justify-center xl:rounded text-slate-600 dark:text-slate-300 xl:text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               title="Zoom out"
               aria-label="Zoom out"
             >
@@ -1601,22 +1666,22 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
                 setYAuto(true);
                 setManualYRange(null);
               }}
-              className={`h-7 px-2 inline-flex items-center gap-1 rounded text-[11px] font-mono font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`h-full px-2.5 xl:px-2 inline-flex items-center justify-center gap-1 xl:rounded text-[11px] font-mono font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 yAuto
                   ? 'text-blue-600 dark:text-blue-400 bg-blue-500/10'
-                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  : 'text-slate-600 dark:text-slate-300 xl:text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
               title="Auto-fit price scale"
             >
-              <Maximize2 className="w-3 h-3" />
-              Auto
+              <Maximize2 className="hidden sm:block w-3 h-3 shrink-0" />
+              <span>Auto</span>
             </button>
 
             {isModifiedView && (
               <button
                 type="button"
                 onClick={() => resetView(candles.length)}
-                className="h-7 w-7 inline-flex items-center justify-center rounded text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="h-full w-8 xl:w-7 inline-flex items-center justify-center xl:rounded text-slate-600 dark:text-slate-300 xl:text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 title="Reset view"
                 aria-label="Reset view"
               >
@@ -1627,10 +1692,10 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
             <button
               type="button"
               onClick={() => setIsFullscreen((f) => !f)}
-              className={`h-7 inline-flex items-center justify-center gap-1 rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`h-full inline-flex items-center justify-center gap-1 xl:rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isFullscreen
                   ? 'px-2.5 text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700'
-                  : 'w-7 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  : 'w-8 xl:w-7 text-slate-600 dark:text-slate-300 xl:text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
               title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
               aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}

@@ -280,33 +280,36 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
   return (
     <section className="border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-[#111824] overflow-hidden">
       {/* Row 1: Pair, Timeframe, Candle Range & Generate New */}
-      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <CustomSelect
-            value={discoverSymbol}
-            options={SYMBOL_OPTIONS}
-            onChange={setDiscoverSymbol}
-            ariaLabel={t(lang, 'pair')}
-            mono
-            minMenuWidth={185}
-            className="shrink-0"
-          />
+      <div className="px-3.5 sm:px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+        <div className="flex flex-col md:flex-row md:items-center gap-2 min-w-0 w-full lg:w-auto">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 w-full md:flex-1 lg:w-auto lg:flex-initial">
+            <CustomSelect
+              value={discoverSymbol}
+              options={SYMBOL_OPTIONS}
+              onChange={setDiscoverSymbol}
+              ariaLabel={t(lang, 'pair')}
+              mono
+              minMenuWidth={185}
+              className="shrink-0"
+              triggerClassName="h-9 lg:h-8 px-2 sm:px-2.5 gap-1 sm:gap-2 text-[11px] sm:text-xs"
+            />
 
-          <div className="inline-flex items-center p-0.5 h-8 rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800 shrink-0">
-            {TIMEFRAMES.map((tf) => (
-              <button
-                key={tf}
-                type="button"
-                onClick={() => setDiscoverTimeframe(tf)}
-                className={`px-2 h-full text-xs font-mono font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  discoverTimeframe === tf
-                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                {tf}
-              </button>
-            ))}
+            <div className="grid grid-cols-6 lg:inline-flex items-center p-0.5 h-9 lg:h-8 flex-1 lg:flex-initial min-w-0 rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
+              {TIMEFRAMES.map((tf) => (
+                <button
+                  key={tf}
+                  type="button"
+                  onClick={() => setDiscoverTimeframe(tf)}
+                  className={`inline-flex items-center justify-center px-0.5 sm:px-1 lg:px-2 h-full text-[11px] sm:text-xs font-mono font-medium rounded transition-colors whitespace-nowrap min-w-0 cursor-pointer ${
+                    discoverTimeframe === tf
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {tf}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Candle Range & Live Calculated Duration */}
@@ -314,6 +317,7 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
             value={discoverLimit}
             timeframe={discoverTimeframe}
             onChange={setDiscoverLimit}
+            fullWidthMobile
           />
         </div>
 
@@ -321,7 +325,7 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
           type="button"
           onClick={() => setDiscoverSeed((s) => (s + 7919) % 1000000)}
           disabled={loading}
-          className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 w-full sm:w-auto text-xs font-semibold rounded-md bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 h-9 lg:h-8 px-3.5 w-full lg:w-auto text-xs font-semibold rounded-md bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Dices className="w-3.5 h-3.5 shrink-0" />
           <span>{t(lang, 'generateNew')}</span>
@@ -329,10 +333,10 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
       </div>
 
       {/* Row 2: Ranking, Filters, Execution Costs & Validation Summary */}
-      <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D131D]/60 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+      <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D131D]/60 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 min-w-0">
           {/* Primary Rank Switcher */}
-          <div className="grid grid-cols-4 sm:inline-flex items-center p-0.5 h-8 w-full sm:w-auto rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800 shrink-0">
+          <div className="grid grid-cols-4 sm:inline-flex items-center p-0.5 h-9 sm:h-8 w-full sm:w-auto rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800 shrink-0">
             {(
               [
                 ['balanced', 'Balanced'],
@@ -345,7 +349,7 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
                 key={key}
                 type="button"
                 onClick={() => setRankBy(key)}
-                className={`px-2.5 h-full text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center justify-center px-1 sm:px-2.5 h-full text-[11px] sm:text-xs font-medium rounded transition-colors whitespace-nowrap min-w-0 cursor-pointer ${
                   rankBy === key
                     ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
@@ -357,7 +361,7 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
           </div>
 
           {/* Unified Side & Style Filter */}
-          <div className="inline-flex items-center h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] overflow-hidden focus-within:border-blue-500 transition-colors shrink-0">
+          <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center h-9 sm:h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] overflow-hidden focus-within:border-blue-500 transition-colors divide-x divide-slate-200 dark:divide-slate-700/80 sm:divide-x-0 shrink-0">
             <CustomSelect
               value={sideFilter}
               options={SIDE_OPTIONS}
@@ -365,9 +369,14 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
               ariaLabel="Direction filter"
               variant="embedded"
               minMenuWidth={132}
+              className="w-full sm:w-auto min-w-0"
+              triggerClassName="w-full sm:w-auto px-3 sm:px-2.5"
             />
 
-            <div className="h-4 w-px bg-slate-200 dark:bg-slate-700/80 shrink-0" aria-hidden="true" />
+            <div
+              className="hidden sm:block h-4 w-px bg-slate-200 dark:bg-slate-700/80 shrink-0"
+              aria-hidden="true"
+            />
 
             <CustomSelect
               value={styleFilter}
@@ -376,82 +385,95 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
               ariaLabel="Strategy style filter"
               variant="embedded"
               minMenuWidth={145}
+              className="w-full sm:w-auto min-w-0"
+              triggerClassName="w-full sm:w-auto px-3 sm:px-2.5"
             />
           </div>
 
           {/* Unified Fee & Slippage Control */}
-          <div className="inline-flex items-center h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] overflow-hidden focus-within:border-blue-500 transition-colors shrink-0">
+          <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center h-9 sm:h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] overflow-hidden focus-within:border-blue-500 transition-colors divide-x divide-slate-200 dark:divide-slate-700/80 sm:divide-x-0 shrink-0">
             <label
-              className="inline-flex items-center gap-1 h-full px-2.5 text-xs cursor-text"
+              className="flex sm:inline-flex items-center justify-between sm:justify-start gap-1.5 sm:gap-1 h-full px-3 sm:px-2.5 text-xs cursor-text min-w-0"
               title="Trading fee per side (%)"
             >
-              <span className="text-[11px] font-medium text-slate-500 select-none">Fee</span>
-              <input
-                type="number"
-                min={0}
-                max={2}
-                step={0.01}
-                value={feeInput}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setFeeInput(raw);
-                  if (raw.trim() === '') return;
-                  const val = Number(raw);
-                  if (Number.isFinite(val)) {
-                    onFeePctChange(Math.max(0, Math.min(2, val)));
-                  }
-                }}
-                onBlur={() => {
-                  const val = Number(feeInput);
-                  const clamped = Number.isFinite(val) ? Math.max(0, Math.min(2, val)) : 0;
-                  onFeePctChange(clamped);
-                  setFeeInput(String(clamped));
-                }}
-                aria-label={t(lang, 'fee')}
-                className="w-9 bg-transparent text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              />
-              <span className="text-[11px] font-mono text-slate-400 select-none">%</span>
+              <span className="text-[11px] font-medium text-slate-500 select-none shrink-0">
+                Fee
+              </span>
+              <span className="inline-flex items-center gap-0.5 shrink-0">
+                <input
+                  type="number"
+                  min={0}
+                  max={2}
+                  step={0.01}
+                  value={feeInput}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setFeeInput(raw);
+                    if (raw.trim() === '') return;
+                    const val = Number(raw);
+                    if (Number.isFinite(val)) {
+                      onFeePctChange(Math.max(0, Math.min(2, val)));
+                    }
+                  }}
+                  onBlur={() => {
+                    const val = Number(feeInput);
+                    const clamped = Number.isFinite(val) ? Math.max(0, Math.min(2, val)) : 0;
+                    onFeePctChange(clamped);
+                    setFeeInput(String(clamped));
+                  }}
+                  aria-label={t(lang, 'fee')}
+                  className="w-10 sm:w-9 bg-transparent text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <span className="text-[11px] font-mono text-slate-400 select-none">%</span>
+              </span>
             </label>
 
-            <div className="h-4 w-px bg-slate-200 dark:bg-slate-700/80 shrink-0" aria-hidden="true" />
+            <div
+              className="hidden sm:block h-4 w-px bg-slate-200 dark:bg-slate-700/80 shrink-0"
+              aria-hidden="true"
+            />
 
             <label
-              className="inline-flex items-center gap-1 h-full px-2.5 text-xs cursor-text"
+              className="flex sm:inline-flex items-center justify-between sm:justify-start gap-1.5 sm:gap-1 h-full px-3 sm:px-2.5 text-xs cursor-text min-w-0"
               title="Estimated execution slippage per side (%)"
             >
-              <span className="text-[11px] font-medium text-slate-500 select-none">Slip</span>
-              <input
-                type="number"
-                min={0}
-                max={1}
-                step={0.01}
-                value={slipInput}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setSlipInput(raw);
-                  if (raw.trim() === '') return;
-                  const val = Number(raw);
-                  if (Number.isFinite(val)) {
-                    onSlippagePctChange(Math.max(0, Math.min(1, val)));
-                  }
-                }}
-                onBlur={() => {
-                  const val = Number(slipInput);
-                  const clamped = Number.isFinite(val) ? Math.max(0, Math.min(1, val)) : 0;
-                  onSlippagePctChange(clamped);
-                  setSlipInput(String(clamped));
-                }}
-                aria-label="Slippage (%)"
-                className="w-10 bg-transparent text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              />
-              <span className="text-[11px] font-mono text-slate-400 select-none">%</span>
+              <span className="text-[11px] font-medium text-slate-500 select-none shrink-0">
+                Slip
+              </span>
+              <span className="inline-flex items-center gap-0.5 shrink-0">
+                <input
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={slipInput}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setSlipInput(raw);
+                    if (raw.trim() === '') return;
+                    const val = Number(raw);
+                    if (Number.isFinite(val)) {
+                      onSlippagePctChange(Math.max(0, Math.min(1, val)));
+                    }
+                  }}
+                  onBlur={() => {
+                    const val = Number(slipInput);
+                    const clamped = Number.isFinite(val) ? Math.max(0, Math.min(1, val)) : 0;
+                    onSlippagePctChange(clamped);
+                    setSlipInput(String(clamped));
+                  }}
+                  aria-label="Slippage (%)"
+                  className="w-10 bg-transparent text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <span className="text-[11px] font-mono text-slate-400 select-none">%</span>
+              </span>
             </label>
           </div>
         </div>
 
         {/* Compact Validation & Live Market Regime Summary */}
         <div
-          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-slate-500 tabular-nums shrink-0"
+          className="pt-2 border-t border-slate-200/80 dark:border-slate-800/80 lg:pt-0 lg:border-t-0 flex flex-wrap items-center justify-between lg:justify-end gap-x-2 gap-y-1 text-[11px] font-mono text-slate-500 tabular-nums shrink-0"
           title={
             rangeDateSpan && regimeSnapshot.current
               ? `${candles.length.toLocaleString()} bars · ${formatCandleDuration(
@@ -466,31 +488,38 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
           ) : (
             <>
               {regimeSnapshot.current && (
-                <>
+                <span className="inline-flex items-center gap-1.5 min-w-0">
                   <span
-                    className={`inline-flex items-center gap-1 font-semibold ${getRegimeColorClass(
+                    className={`inline-flex items-center gap-1 font-semibold truncate ${getRegimeColorClass(
                       regimeSnapshot.current.regime
                     )}`}
                   >
                     {renderRegimeIcon(regimeSnapshot.current.regime, 'w-3 h-3 shrink-0')}
-                    <span>{regimeSnapshot.current.label}</span>
+                    <span className="truncate">{regimeSnapshot.current.label}</span>
                   </span>
-                  <span className="text-slate-400 dark:text-slate-600">
+                  <span className="text-slate-400 dark:text-slate-600 shrink-0">
                     ADX {regimeSnapshot.current.adx.toFixed(0)}
                   </span>
-                  <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
-                    ·
-                  </span>
-                </>
+                </span>
               )}
-              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                {verifiedCount} verified
-              </span>
-              <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
-                ·
-              </span>
-              <span>
-                {profitableCount}/{rawResults.length} profitable
+              {regimeSnapshot.current && (
+                <span
+                  className="hidden lg:inline text-slate-300 dark:text-slate-700"
+                  aria-hidden="true"
+                >
+                  ·
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                  {verifiedCount} verified
+                </span>
+                <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+                  ·
+                </span>
+                <span>
+                  {profitableCount}/{rawResults.length} profitable
+                </span>
               </span>
             </>
           )}
@@ -553,133 +582,92 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
               return (
                 <div
                   key={item.id}
-                  className="px-4 py-3.5 space-y-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/25 transition-colors"
+                  className="px-3.5 sm:px-4 py-3.5 space-y-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/25 transition-colors"
                 >
-                  {/* Top Row: Rank + Name + Validation + Actions */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <span className="text-xs font-mono text-slate-400 dark:text-slate-500 tabular-nums pt-0.5 w-5 shrink-0">
-                        #{idx + 1}
-                      </span>
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                          <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug truncate">
-                            {cleanStrategyDisplayName(item.config.name)}
-                          </span>
-                          {renderValidationBadge(v.status)}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-mono text-slate-500 tabular-nums">
-                          <span
-                            className={
-                              item.config.side === 'long'
-                                ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                                : 'text-rose-600 dark:text-rose-400 font-semibold'
-                            }
-                          >
-                            {item.config.side.toUpperCase()}
-                          </span>
-                          <span>·</span>
-                          <span>{item.style}</span>
-                          {item.isEvolved && (
-                            <>
-                              <span>·</span>
-                              <span className="text-blue-600 dark:text-blue-400">Evolved</span>
-                            </>
-                          )}
-                          {regimeSnapshot.current &&
-                            doesStrategyFitRegime(
-                              item.style,
-                              item.config.side,
-                              regimeSnapshot.current.regime
-                            ) && (
-                              <>
-                                <span>·</span>
-                                <span
-                                  className={getRegimeColorClass(regimeSnapshot.current.regime)}
-                                  title={`Fits current ${regimeSnapshot.current.label} market condition`}
-                                >
-                                  Fits Now
-                                </span>
-                              </>
-                            )}
-                          {normalizeAllowedRegimes(item.config.allowedRegimes) && (
-                            <>
-                              <span>·</span>
-                              <span
-                                className="text-blue-600 dark:text-blue-400"
-                                title="Market Regime Entry Guard"
-                              >
-                                Guard: {formatRegimeGuardShort(item.config.allowedRegimes)}
-                              </span>
-                            </>
-                          )}
-                          <span>·</span>
-                          <span>{m.totalTrades} trades</span>
-                          <span>·</span>
-                          <span>SL {item.config.risk.stopLossPct ?? '—'}%</span>
-                          {item.config.risk.takeProfitPct ? (
-                            <>
-                              <span>·</span>
-                              <span>TP {item.config.risk.takeProfitPct}%</span>
-                            </>
-                          ) : item.config.risk.trailingStopPct ? (
-                            <>
-                              <span>·</span>
-                              <span>Trail {item.config.risk.trailingStopPct}%</span>
-                            </>
-                          ) : null}
-                        </div>
+                  {/* Header: Rank + Full Strategy Title + Validation Status */}
+                  <div className="space-y-1">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="text-[11px] font-mono font-medium text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
+                          #{idx + 1}
+                        </span>
+                        <span className="text-[13px] sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words">
+                          {cleanStrategyDisplayName(item.config.name)}
+                        </span>
+                      </div>
+                      <div className="shrink-0 pt-0.5">
+                        {renderValidationBadge(v.status)}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyJson(item.id, item.config)}
-                        className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                        title="Copy JSON"
-                        aria-label="Copy JSON"
-                      >
-                        {isCopied ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-500" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSaveItem(item.id, item.config)}
-                        className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                        title={t(lang, 'saveLibrary')}
-                        aria-label={t(lang, 'saveLibrary')}
-                      >
-                        {isSaved ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-500" />
-                        ) : (
-                          <BookmarkPlus className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onApplyAndBacktest(
-                            item.config,
-                            JSON.stringify(item.config, null, 2),
-                            discoverLimit
-                          )
+                    {/* Full-Width Metadata Line */}
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-mono text-slate-500 tabular-nums leading-relaxed">
+                      <span
+                        className={
+                          item.config.side === 'long'
+                            ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                            : 'text-rose-600 dark:text-rose-400 font-semibold'
                         }
-                        className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-md bg-blue-600/10 hover:bg-blue-600 text-blue-600 dark:text-blue-400 hover:text-white border border-blue-600/20 hover:border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                        <span>{t(lang, 'backtestPage')}</span>
-                      </button>
+                        {item.config.side.toUpperCase()}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{item.style}</span>
+                      {item.isEvolved && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-blue-600 dark:text-blue-400">Evolved</span>
+                        </>
+                      )}
+                      {regimeSnapshot.current &&
+                        doesStrategyFitRegime(
+                          item.style,
+                          item.config.side,
+                          regimeSnapshot.current.regime
+                        ) && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span
+                              className={getRegimeColorClass(regimeSnapshot.current.regime)}
+                              title={`Fits current ${regimeSnapshot.current.label} market condition`}
+                            >
+                              Fits Now
+                            </span>
+                          </>
+                        )}
+                      {normalizeAllowedRegimes(item.config.allowedRegimes) && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span
+                            className="text-blue-600 dark:text-blue-400"
+                            title="Market Regime Entry Guard"
+                          >
+                            Guard: {formatRegimeGuardShort(item.config.allowedRegimes)}
+                          </span>
+                        </>
+                      )}
+                      <span aria-hidden="true">·</span>
+                      <span>{m.totalTrades} trades</span>
+                      <span aria-hidden="true">·</span>
+                      <span>SL {item.config.risk.stopLossPct ?? '—'}%</span>
+                      {item.config.risk.takeProfitPct ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>TP {item.config.risk.takeProfitPct}%</span>
+                        </>
+                      ) : item.config.risk.trailingStopPct ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>Trail {item.config.risk.trailingStopPct}%</span>
+                        </>
+                      ) : null}
                     </div>
                   </div>
 
-                  {/* Bottom Strip: 6 Aligned Metrics (3x2 mobile, 6x1 tablet) */}
-                  <div className="ml-7 grid grid-cols-3 sm:grid-cols-6 gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0D131D]/80 border border-slate-200/70 dark:border-slate-800/80">
-                    <div>
-                      <div className="text-[10px] text-slate-500">Full Return</div>
+                  {/* Full-Width 6 Aligned Metrics (3x2 mobile, 6x1 tablet) */}
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-x-3 gap-y-2.5 px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-[#0D131D]/80 border border-slate-200/70 dark:border-slate-800/80">
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-slate-500 truncate">Full Return</div>
                       <div
                         className={`text-xs font-mono font-semibold tabular-nums mt-0.5 ${
                           m.netProfitPct >= 0
@@ -690,8 +678,8 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
                         {formatPct(m.netProfitPct)}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] text-slate-500">Train 70%</div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-slate-500 truncate">Train 70%</div>
                       <div
                         className={`text-xs font-mono font-medium tabular-nums mt-0.5 ${
                           v.trainReturnPct >= 0
@@ -702,8 +690,8 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
                         {formatPct(v.trainReturnPct)}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] text-slate-500">Test 30%</div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-slate-500 truncate">Test 30%</div>
                       <div
                         className={`text-xs font-mono font-semibold tabular-nums mt-0.5 ${
                           v.testTrades === 0
@@ -716,24 +704,69 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
                         {v.testTrades === 0 ? '0 tr' : formatPct(v.testReturnPct)}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] text-slate-500">Win Rate</div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-slate-500 truncate">Win Rate</div>
                       <div className="text-xs font-mono font-medium tabular-nums text-slate-800 dark:text-slate-200 mt-0.5">
                         {m.winRatePct.toFixed(1)}%
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] text-slate-500">PF</div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-slate-500 truncate">PF</div>
                       <div className="text-xs font-mono font-medium tabular-nums text-slate-800 dark:text-slate-200 mt-0.5">
                         {m.profitFactor >= 99 ? '∞' : m.profitFactor.toFixed(2)}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] text-slate-500">Max DD</div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-slate-500 truncate">Max DD</div>
                       <div className="text-xs font-mono font-medium tabular-nums text-rose-600 dark:text-rose-400 mt-0.5">
                         -{m.maxDrawdownPct.toFixed(1)}%
                       </div>
                     </div>
+                  </div>
+
+                  {/* Thumb-Friendly Action Row */}
+                  <div className="flex items-center sm:justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onApplyAndBacktest(
+                          item.config,
+                          JSON.stringify(item.config, null, 2),
+                          discoverLimit
+                        )
+                      }
+                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3.5 text-xs font-semibold rounded-md bg-blue-600/10 hover:bg-blue-600 text-blue-600 dark:text-blue-400 hover:text-white border border-blue-600/20 hover:border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t(lang, 'backtestPage')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSaveItem(item.id, item.config)}
+                      className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      title={t(lang, 'saveLibrary')}
+                      aria-label={t(lang, 'saveLibrary')}
+                    >
+                      {isSaved ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      ) : (
+                        <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{isSaved ? 'Saved' : 'Save'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyJson(item.id, item.config)}
+                      className="h-9 w-9 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
+                      title="Copy JSON"
+                      aria-label="Copy JSON"
+                    >
+                      {isCopied ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
                   </div>
                 </div>
               );
