@@ -4,6 +4,7 @@ import type {
   Candle,
   EquityPoint,
   ExitReason,
+  MarketRegimeId,
   StrategyConfig,
   TradeRecord,
 } from '../types/trading';
@@ -12,6 +13,7 @@ import {
   computeStrategyIndicators,
   evaluateConditionGroup,
 } from './indicators';
+import { detectMarketRegimes, normalizeAllowedRegimes } from './marketRegime';
 
 export interface BacktestOptions {
   initialCapital: number;
@@ -20,6 +22,7 @@ export interface BacktestOptions {
   startIndex?: number; // optional bar index to start trading after indicator warmup
   endIndex?: number; // optional inclusive final bar index (for Train split)
   precomputedSeries?: IndicatorSeriesMap; // reuse strictly causal indicator series across splits
+  precomputedRegimes?: MarketRegimeId[]; // reuse strictly causal per-bar regimes across splits
 }
 
 interface ActiveSimPosition {
@@ -66,15 +69,23 @@ export function runBacktest(
         avgWinPct: 0,
         avgLossPct: 0,
         totalFees: 0,
+        blockedByRegime: 0,
       },
     };
   }
+
+  const normalizedAllowed = normalizeAllowedRegimes(strategy.allowedRegimes);
+  const allowedRegimeSet = normalizedAllowed ? new Set<MarketRegimeId>(normalizedAllowed) : null;
+  const regimeSeries = allowedRegimeSet
+    ? (options.precomputedRegimes ?? detectMarketRegimes(candles).regimes)
+    : null;
 
   let cash = initialCapital;
   let position: ActiveSimPosition | null = null;
   let lastExitIndex = -999;
   let peakEquity = initialCapital;
   let maxDrawdownPct = 0;
+  let blockedByRegime = 0;
 
   const trades: TradeRecord[] = [];
   const equityCurve: EquityPoint[] = [];
@@ -196,25 +207,30 @@ export function runBacktest(
     if (position === null && i - lastExitIndex > cooldownCandles && cash > 10) {
       const entryEval = evaluateConditionGroup(strategy.entry, candles, indicatorSeries, i);
       if (entryEval.matched) {
-        const entryFillPrice =
-          strategy.side === 'long' ? c.close * (1 + slipRate) : c.close * (1 - slipRate);
-        const allocation = cash * (Math.min(100, Math.max(1, positionSizePct)) / 100);
-        const notional = allocation / (1 + feeRate);
-        const entryFee = notional * feeRate;
-        const quantity = entryFillPrice > 0 ? notional / entryFillPrice : 0;
+        const barRegime = regimeSeries ? (regimeSeries[i] ?? 'ranging') : null;
+        if (allowedRegimeSet && barRegime && !allowedRegimeSet.has(barRegime)) {
+          blockedByRegime += 1;
+        } else {
+          const entryFillPrice =
+            strategy.side === 'long' ? c.close * (1 + slipRate) : c.close * (1 - slipRate);
+          const allocation = cash * (Math.min(100, Math.max(1, positionSizePct)) / 100);
+          const notional = allocation / (1 + feeRate);
+          const entryFee = notional * feeRate;
+          const quantity = entryFillPrice > 0 ? notional / entryFillPrice : 0;
 
-        if (quantity > 0 && notional > 1) {
-          cash -= notional + entryFee;
-          position = {
-            side: strategy.side,
-            entryTime: c.time,
-            entryIndex: i,
-            entryPrice: entryFillPrice,
-            quantity,
-            notional,
-            entryFee,
-            peakPrice: entryFillPrice,
-          };
+          if (quantity > 0 && notional > 1) {
+            cash -= notional + entryFee;
+            position = {
+              side: strategy.side,
+              entryTime: c.time,
+              entryIndex: i,
+              entryPrice: entryFillPrice,
+              quantity,
+              notional,
+              entryFee,
+              peakPrice: entryFillPrice,
+            };
+          }
         }
       }
     }
@@ -292,6 +308,7 @@ export function runBacktest(
     avgWinPct,
     avgLossPct,
     totalFees,
+    blockedByRegime,
   };
 
   return {

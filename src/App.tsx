@@ -21,6 +21,7 @@ import type {
   AppView,
   Candle,
   LiveTestSession,
+  MarketRegimeId,
   SavedStrategy,
   StrategyConfig,
   Timeframe,
@@ -49,6 +50,23 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { CandleRangeControl } from './components/CandleRangeControl';
 import { CustomSelect } from './components/CustomSelect';
+import {
+  RegimeBreakdownPanel,
+  getRegimeColorClass,
+  renderRegimeIcon,
+} from './components/RegimeBreakdownPanel';
+import { MultiCoinStressPanel } from './components/MultiCoinStressPanel';
+import {
+  analyzeRegimePerformance,
+  detectMarketRegimes,
+  formatRegimeGuardShort,
+  normalizeAllowedRegimes,
+} from './lib/marketRegime';
+import {
+  type MultiCoinRowResult,
+  evaluateCoinForStrategy,
+  summarizeMultiCoinStress,
+} from './lib/multiCoinStressTest';
 import { t } from './lib/i18n';
 
 const SYMBOL_OPTIONS = DEFAULT_SYMBOLS.map((s) => ({
@@ -134,7 +152,7 @@ export default function App() {
   const [feePct, setFeePct] = useState<number>(0.1);
   const [slippagePct, setSlippagePct] = useState<number>(0.05);
   const [tradeFilter, setTradeFilter] = useState<'all' | 'win' | 'loss'>('all');
-  const [resultTab, setResultTab] = useState<'trades' | 'equity' | 'rules'>('trades');
+  const [resultTab, setResultTab] = useState<'trades' | 'equity' | 'regime' | 'multicoin' | 'rules'>('trades');
 
   const [candleBundle, setCandleBundle] = useState<{
     symbol: string;
@@ -144,6 +162,15 @@ export default function App() {
   }>({ symbol: '', timeframe: '15m', limit: 0, candles: [] });
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Multi-Coin Stress Test cache keyed by `${timeframe}:${candleLimit}`
+  const [stressCache, setStressCache] = useState<{
+    key: string;
+    candlesBySymbol: Record<string, Candle[]>;
+    errorsBySymbol: Record<string, string>;
+  }>({ key: '', candlesBySymbol: {}, errorsBySymbol: {} });
+  const [stressRunning, setStressRunning] = useState<boolean>(false);
+  const [stressCompleted, setStressCompleted] = useState<number>(0);
 
   // Clean popovers & dialogs
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -158,6 +185,8 @@ export default function App() {
   const settingsRef = useRef<HTMLDivElement>(null);
   const historyAbortRef = useRef<AbortController | null>(null);
   const historyRequestIdRef = useRef<number>(0);
+  const stressAbortRef = useRef<AbortController | null>(null);
+  const stressRunIdRef = useRef<number>(0);
 
   // Close settings popover on outside click
   useEffect(() => {
@@ -245,10 +274,222 @@ export default function App() {
   const promptText = useMemo(() => buildAiStrategyPrompt('my'), []);
   const validation = useMemo(() => parseAndValidateStrategy(editorRawJson), [editorRawJson]);
 
-  const result = useMemo(
-    () => runBacktest(candles, activeStrategy, { initialCapital, feePct, slippagePct }),
-    [candles, activeStrategy, initialCapital, feePct, slippagePct]
+  const regimeSnapshot = useMemo(() => detectMarketRegimes(candles), [candles]);
+
+  const activeAllowedRegimes = useMemo(
+    () => normalizeAllowedRegimes(activeStrategy.allowedRegimes),
+    [activeStrategy.allowedRegimes]
   );
+
+  const result = useMemo(
+    () =>
+      runBacktest(candles, activeStrategy, {
+        initialCapital,
+        feePct,
+        slippagePct,
+        precomputedRegimes: regimeSnapshot.regimes,
+      }),
+    [candles, activeStrategy, initialCapital, feePct, slippagePct, regimeSnapshot.regimes]
+  );
+
+  // Unfiltered baseline (reused when activeStrategy has no Regime Guard)
+  const baselineResult = useMemo(() => {
+    if (!activeAllowedRegimes) return result;
+    const unfilteredStrategy: StrategyConfig = {
+      ...activeStrategy,
+      allowedRegimes: undefined,
+    };
+    return runBacktest(candles, unfilteredStrategy, {
+      initialCapital,
+      feePct,
+      slippagePct,
+      precomputedRegimes: regimeSnapshot.regimes,
+    });
+  }, [
+    activeAllowedRegimes,
+    result,
+    candles,
+    activeStrategy,
+    initialCapital,
+    feePct,
+    slippagePct,
+    regimeSnapshot.regimes,
+  ]);
+
+  const regimeAnalysis = useMemo(
+    () => analyzeRegimePerformance(result.trades, candles, regimeSnapshot),
+    [result.trades, candles, regimeSnapshot]
+  );
+
+  const baselineRegimeAnalysis = useMemo(
+    () =>
+      activeAllowedRegimes
+        ? analyzeRegimePerformance(baselineResult.trades, candles, regimeSnapshot)
+        : regimeAnalysis,
+    [activeAllowedRegimes, baselineResult.trades, candles, regimeSnapshot, regimeAnalysis]
+  );
+
+  const stressWindowKey = `${timeframe}:${candleLimit}`;
+
+  // Abort any in-flight multi-coin fetch if timeframe or candleLimit changes
+  useEffect(() => {
+    stressAbortRef.current?.abort();
+    stressRunIdRef.current += 1;
+    setStressRunning(false);
+    setStressCompleted(0);
+  }, [stressWindowKey]);
+
+  const handleCancelStressTest = useCallback(() => {
+    stressAbortRef.current?.abort();
+    stressRunIdRef.current += 1;
+    setStressRunning(false);
+  }, []);
+
+  const handleRunStressTest = useCallback(
+    async (forceRefresh = false) => {
+      stressAbortRef.current?.abort();
+      const controller = new AbortController();
+      stressAbortRef.current = controller;
+      const runId = ++stressRunIdRef.current;
+
+      const targetKey = `${timeframe}:${candleLimit}`;
+      const existingCandles =
+        !forceRefresh && stressCache.key === targetKey ? { ...stressCache.candlesBySymbol } : {};
+      const existingErrors =
+        !forceRefresh && stressCache.key === targetKey ? { ...stressCache.errorsBySymbol } : {};
+
+      // Reuse already-loaded active pair candles when fresh & synced
+      if (
+        !forceRefresh &&
+        isCandlesSynced &&
+        candleBundle.candles.length > 0 &&
+        !existingCandles[symbol]
+      ) {
+        existingCandles[symbol] = candleBundle.candles;
+      }
+
+      const initialDone = DEFAULT_SYMBOLS.filter((s) => Boolean(existingCandles[s.symbol])).length;
+      setStressCache({
+        key: targetKey,
+        candlesBySymbol: existingCandles,
+        errorsBySymbol: existingErrors,
+      });
+      setStressCompleted(initialDone);
+
+      const queue = DEFAULT_SYMBOLS.filter((s) => !existingCandles[s.symbol]);
+      if (queue.length === 0) {
+        setStressRunning(false);
+        return;
+      }
+
+      setStressRunning(true);
+      let cursor = 0;
+      let done = initialDone;
+
+      const worker = async () => {
+        while (cursor < queue.length) {
+          if (controller.signal.aborted || runId !== stressRunIdRef.current) return;
+          const coin = queue[cursor++];
+          try {
+            const res = await fetchMarketKlines(
+              coin.symbol,
+              timeframe,
+              candleLimit,
+              controller.signal
+            );
+            if (controller.signal.aborted || runId !== stressRunIdRef.current) return;
+            done += 1;
+            setStressCompleted(done);
+            setStressCache((prev) => {
+              if (prev.key !== targetKey) return prev;
+              const nextErrors = { ...prev.errorsBySymbol };
+              delete nextErrors[coin.symbol];
+              return {
+                key: targetKey,
+                candlesBySymbol: {
+                  ...prev.candlesBySymbol,
+                  [coin.symbol]: res.candles,
+                },
+                errorsBySymbol: nextErrors,
+              };
+            });
+          } catch (err) {
+            if (err instanceof DOMException && err.name === 'AbortError') return;
+            if (controller.signal.aborted || runId !== stressRunIdRef.current) return;
+            done += 1;
+            setStressCompleted(done);
+            const msg = err instanceof Error ? err.message : 'Failed to load candles';
+            setStressCache((prev) => {
+              if (prev.key !== targetKey) return prev;
+              return {
+                key: targetKey,
+                candlesBySymbol: prev.candlesBySymbol,
+                errorsBySymbol: {
+                  ...prev.errorsBySymbol,
+                  [coin.symbol]: msg,
+                },
+              };
+            });
+          }
+        }
+      };
+
+      const concurrency = Math.min(4, queue.length);
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+      if (runId === stressRunIdRef.current) {
+        setStressRunning(false);
+      }
+    },
+    [timeframe, candleLimit, stressCache, isCandlesSynced, candleBundle.candles, symbol]
+  );
+
+  // Reactively re-evaluate all cached coins whenever strategy, Regime Guard, or costs change
+  const multiCoinSummary = useMemo(() => {
+    if (stressCache.key !== stressWindowKey) return null;
+    const loadedSymbols = Object.keys(stressCache.candlesBySymbol);
+    const errorSymbols = Object.keys(stressCache.errorsBySymbol);
+    if (loadedSymbols.length === 0 && errorSymbols.length === 0) return null;
+
+    const rows: MultiCoinRowResult[] = [];
+    for (const coin of DEFAULT_SYMBOLS) {
+      const coinCandles = stressCache.candlesBySymbol[coin.symbol];
+      if (coinCandles) {
+        rows.push(
+          evaluateCoinForStrategy(coin, coinCandles, activeStrategy, {
+            initialCapital,
+            feePct,
+            slippagePct,
+          })
+        );
+      } else if (stressCache.errorsBySymbol[coin.symbol]) {
+        rows.push({
+          symbol: coin.symbol,
+          base: coin.base,
+          quote: coin.quote,
+          name: coin.name,
+          status: 'error',
+          error: stressCache.errorsBySymbol[coin.symbol],
+          candleCount: 0,
+          alphaPct: 0,
+          testReturnPct: 0,
+          testTrades: 0,
+          currentRegime: null,
+        });
+      }
+    }
+
+    return summarizeMultiCoinStress(rows, timeframe, candleLimit);
+  }, [
+    stressCache,
+    stressWindowKey,
+    activeStrategy,
+    initialCapital,
+    feePct,
+    slippagePct,
+    timeframe,
+    candleLimit,
+  ]);
 
   const aiReportText = useMemo(
     () =>
@@ -260,9 +501,10 @@ export default function App() {
         feePct,
         slippagePct,
         result,
+        multiCoinSummary,
         lang: 'my',
       }),
-    [activeStrategy, symbol, timeframe, candles, feePct, slippagePct, result]
+    [activeStrategy, symbol, timeframe, candles, feePct, slippagePct, result, multiCoinSummary]
   );
 
   const filteredTrades = useMemo(() => {
@@ -282,6 +524,18 @@ export default function App() {
     setEditorRawJson(formattedJson);
     if (nextStrategy.symbol) setSymbol(nextStrategy.symbol);
     if (nextStrategy.timeframe) setTimeframe(nextStrategy.timeframe);
+  };
+
+  const handleAllowedRegimesChange = (nextRegimes: MarketRegimeId[] | undefined) => {
+    const normalized = normalizeAllowedRegimes(nextRegimes);
+    const nextStrategy: StrategyConfig = { ...activeStrategy };
+    if (normalized) {
+      nextStrategy.allowedRegimes = normalized;
+    } else {
+      delete nextStrategy.allowedRegimes;
+    }
+    setActiveStrategy(nextStrategy);
+    setEditorRawJson(JSON.stringify(nextStrategy, null, 2));
   };
 
   const handleSaveToLibrary = (strategy: StrategyConfig, formattedJson: string) => {
@@ -560,6 +814,14 @@ export default function App() {
                           : activeStrategy.risk.trailingStopPct !== undefined
                             ? ` · TS ${activeStrategy.risk.trailingStopPct}%`
                             : ''}
+                        {activeAllowedRegimes && (
+                          <span
+                            className="text-blue-600 dark:text-blue-400 font-medium"
+                            title="Active Market Regime Entry Guard"
+                          >
+                            {` · Guard: ${formatRegimeGuardShort(activeAllowedRegimes)}`}
+                          </span>
+                        )}
                       </span>
                     </div>
                   </div>
@@ -871,10 +1133,10 @@ export default function App() {
                 )}
               </div>
 
-              {/* Tabbed Footer: Trade Ledger | Equity Curve | Rules */}
+              {/* Tabbed Footer: Trade Ledger | Equity Curve | Regime | Rules */}
               <div>
                 <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-4">
                     <button
                       type="button"
                       onClick={() => setResultTab('trades')}
@@ -899,6 +1161,46 @@ export default function App() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => setResultTab('regime')}
+                      className={`text-xs font-semibold pb-0.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                        resultTab === 'regime'
+                          ? 'border-blue-500 text-slate-900 dark:text-slate-100'
+                          : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {t(lang, 'regimeAnalysis')}
+                      {activeAllowedRegimes && (
+                        <span className="ml-1 font-mono text-[11px] text-blue-600 dark:text-blue-400">
+                          ({activeAllowedRegimes.length}/4)
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setResultTab('multicoin')}
+                      className={`text-xs font-semibold pb-0.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                        resultTab === 'multicoin'
+                          ? 'border-blue-500 text-slate-900 dark:text-slate-100'
+                          : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {t(lang, 'multiCoinStress')}
+                      {multiCoinSummary && multiCoinSummary.evaluatedCount > 0 && (
+                        <span
+                          className={`ml-1 font-mono text-[11px] ${
+                            multiCoinSummary.verdict === 'robust'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : multiCoinSummary.verdict === 'mixed'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          ({multiCoinSummary.profitableCount}/{multiCoinSummary.evaluatedCount})
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setResultTab('rules')}
                       className={`text-xs font-semibold pb-0.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                         resultTab === 'rules'
@@ -909,6 +1211,31 @@ export default function App() {
                       {t(lang, 'strategyRules')}
                     </button>
                   </div>
+
+                  {resultTab !== 'trades' &&
+                    resultTab !== 'rules' &&
+                    resultTab !== 'multicoin' &&
+                    regimeSnapshot.current && (
+                    <button
+                      type="button"
+                      onClick={() => setResultTab('regime')}
+                      className="inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                      title={regimeSnapshot.current.guidance}
+                    >
+                      <span>Now:</span>
+                      <span
+                        className={`inline-flex items-center gap-1 font-semibold ${getRegimeColorClass(
+                          regimeSnapshot.current.regime
+                        )}`}
+                      >
+                        {renderRegimeIcon(regimeSnapshot.current.regime, 'w-3 h-3 shrink-0')}
+                        <span>{regimeSnapshot.current.label}</span>
+                      </span>
+                      <span className="text-slate-400 dark:text-slate-600">
+                        · ADX {regimeSnapshot.current.adx.toFixed(1)}
+                      </span>
+                    </button>
+                  )}
 
                   {resultTab === 'trades' && (
                     <div className="flex items-center gap-0.5 p-0.5 rounded bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
@@ -1030,6 +1357,29 @@ export default function App() {
                       height={175}
                     />
                   </div>
+                ) : resultTab === 'regime' ? (
+                  <RegimeBreakdownPanel
+                    current={regimeSnapshot.current}
+                    analysis={regimeAnalysis}
+                    baselineAnalysis={baselineRegimeAnalysis}
+                    allowedRegimes={activeAllowedRegimes}
+                    onAllowedRegimesChange={handleAllowedRegimesChange}
+                    filteredMetrics={result.metrics}
+                    baselineMetrics={baselineResult.metrics}
+                  />
+                ) : resultTab === 'multicoin' ? (
+                  <MultiCoinStressPanel
+                    activeSymbol={symbol}
+                    timeframe={timeframe}
+                    candleLimit={candleLimit}
+                    summary={multiCoinSummary}
+                    running={stressRunning}
+                    completedCount={stressCompleted}
+                    totalCoins={DEFAULT_SYMBOLS.length}
+                    onRunStressTest={handleRunStressTest}
+                    onCancelStressTest={handleCancelStressTest}
+                    onSelectSymbol={(nextSym) => setSymbol(nextSym)}
+                  />
                 ) : (
                   <StrategyRulesPanel lang={lang} activeStrategy={activeStrategy} />
                 )}

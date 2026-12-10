@@ -13,6 +13,7 @@ import type {
   StrategyConfig,
 } from '../types/trading';
 import { formatConditionHuman } from '../lib/strategyParser';
+import { formatRegimeGuardFull, normalizeAllowedRegimes } from '../lib/marketRegime';
 import { t } from '../lib/i18n';
 
 function formatPairLabel(sym: string): string {
@@ -124,6 +125,11 @@ export const StrategyRulesPanel: React.FC<StrategyRulesPanelProps> = ({
             {activeStrategy.indicators
               .map((ind) => `${ind.id}: ${formatIndicatorShort(ind)}`)
               .join(' · ')}
+          </div>
+        )}
+        {normalizeAllowedRegimes(activeStrategy.allowedRegimes) && (
+          <div className="text-[11px] font-mono text-blue-600 dark:text-blue-400 leading-snug">
+            Regime Guard: {formatRegimeGuardFull(activeStrategy.allowedRegimes)}
           </div>
         )}
       </div>

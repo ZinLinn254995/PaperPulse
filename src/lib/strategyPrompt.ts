@@ -19,6 +19,7 @@ Return a single JSON object with these exact keys:
   "symbol": "BTCUSDT",        // Optional: BTCUSDT, ETHUSDT, SOLUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, AVAXUSDT, LINKUSDT, SUIUSDT
   "timeframe": "15m",         // Optional: "1m", "5m", "15m", "1h", "4h", "1d"
   "side": "long",             // Required: "long" or "short"
+  "allowedRegimes": ["bull_trend", "ranging"], // Optional NO-TRADE Guard: subset of "bull_trend", "bear_trend", "ranging", "high_vol" (omit to trade all regimes)
   "indicators": [
     // Define every indicator you reference in entry/exit conditions.
     // Supported types & parameters:

@@ -33,6 +33,13 @@ import {
 } from '../lib/marketApi';
 import { CandleRangeControl } from './CandleRangeControl';
 import { CustomSelect } from './CustomSelect';
+import { getRegimeColorClass, renderRegimeIcon } from './RegimeBreakdownPanel';
+import {
+  detectMarketRegimes,
+  doesStrategyFitRegime,
+  formatRegimeGuardShort,
+  normalizeAllowedRegimes,
+} from '../lib/marketRegime';
 import { t } from '../lib/i18n';
 
 interface StrategyFinderViewProps {
@@ -239,6 +246,8 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
     [rankedResults]
   );
 
+  const regimeSnapshot = useMemo(() => detectMarketRegimes(candles), [candles]);
+
   const rangeDateSpan = useMemo(() => {
     if (candles.length < 2) return null;
     return `${formatTimestamp(candles[0].time)} – ${formatTimestamp(candles[candles.length - 1].time)}`;
@@ -440,12 +449,15 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
           </div>
         </div>
 
-        {/* Compact Validation Summary */}
+        {/* Compact Validation & Live Market Regime Summary */}
         <div
-          className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500 tabular-nums whitespace-nowrap shrink-0"
+          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-slate-500 tabular-nums shrink-0"
           title={
-            rangeDateSpan
-              ? `${candles.length.toLocaleString()} bars · ${formatCandleDuration(candles.length, discoverTimeframe)} (${rangeDateSpan})`
+            rangeDateSpan && regimeSnapshot.current
+              ? `${candles.length.toLocaleString()} bars · ${formatCandleDuration(
+                  candles.length,
+                  discoverTimeframe
+                )} (${rangeDateSpan}) · ${regimeSnapshot.current.guidance}`
               : undefined
           }
         >
@@ -453,15 +465,33 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
             <span>Scanning...</span>
           ) : (
             <>
+              {regimeSnapshot.current && (
+                <>
+                  <span
+                    className={`inline-flex items-center gap-1 font-semibold ${getRegimeColorClass(
+                      regimeSnapshot.current.regime
+                    )}`}
+                  >
+                    {renderRegimeIcon(regimeSnapshot.current.regime, 'w-3 h-3 shrink-0')}
+                    <span>{regimeSnapshot.current.label}</span>
+                  </span>
+                  <span className="text-slate-400 dark:text-slate-600">
+                    ADX {regimeSnapshot.current.adx.toFixed(0)}
+                  </span>
+                  <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+                    ·
+                  </span>
+                </>
+              )}
               <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                 {verifiedCount} verified
               </span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
+              <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+                ·
+              </span>
               <span>
                 {profitableCount}/{rawResults.length} profitable
               </span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-slate-400 dark:text-slate-500">70/30 OOS</span>
             </>
           )}
         </div>
@@ -554,6 +584,33 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
                             <>
                               <span>·</span>
                               <span className="text-blue-600 dark:text-blue-400">Evolved</span>
+                            </>
+                          )}
+                          {regimeSnapshot.current &&
+                            doesStrategyFitRegime(
+                              item.style,
+                              item.config.side,
+                              regimeSnapshot.current.regime
+                            ) && (
+                              <>
+                                <span>·</span>
+                                <span
+                                  className={getRegimeColorClass(regimeSnapshot.current.regime)}
+                                  title={`Fits current ${regimeSnapshot.current.label} market condition`}
+                                >
+                                  Fits Now
+                                </span>
+                              </>
+                            )}
+                          {normalizeAllowedRegimes(item.config.allowedRegimes) && (
+                            <>
+                              <span>·</span>
+                              <span
+                                className="text-blue-600 dark:text-blue-400"
+                                title="Market Regime Entry Guard"
+                              >
+                                Guard: {formatRegimeGuardShort(item.config.allowedRegimes)}
+                              </span>
                             </>
                           )}
                           <span>·</span>
@@ -739,6 +796,29 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
                           {' · '}
                           {item.style}
                           {item.isEvolved ? ' · Evolved' : ''}
+                          {regimeSnapshot.current &&
+                          doesStrategyFitRegime(
+                            item.style,
+                            item.config.side,
+                            regimeSnapshot.current.regime
+                          ) ? (
+                            <span
+                              className={`font-medium ${getRegimeColorClass(
+                                regimeSnapshot.current.regime
+                              )}`}
+                              title={`Fits current ${regimeSnapshot.current.label} market condition`}
+                            >
+                              {' · Fits Now'}
+                            </span>
+                          ) : null}
+                          {normalizeAllowedRegimes(item.config.allowedRegimes) ? (
+                            <span
+                              className="text-blue-600 dark:text-blue-400 font-medium"
+                              title="Market Regime Entry Guard"
+                            >
+                              {` · Guard: ${formatRegimeGuardShort(item.config.allowedRegimes)}`}
+                            </span>
+                          ) : null}
                           {' · '}SL {item.config.risk.stopLossPct ?? '—'}%
                           {item.config.risk.takeProfitPct
                             ? ` · TP ${item.config.risk.takeProfitPct}%`

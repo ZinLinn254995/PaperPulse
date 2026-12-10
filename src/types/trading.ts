@@ -82,12 +82,15 @@ export interface RiskSettings {
   cooldownCandles?: number; // bars to wait after closing a position
 }
 
+export type MarketRegimeId = 'bull_trend' | 'bear_trend' | 'ranging' | 'high_vol';
+
 export interface StrategyConfig {
   name: string;
   description?: string;
   symbol?: string;
   timeframe?: Timeframe;
   side: 'long' | 'short';
+  allowedRegimes?: MarketRegimeId[];
   indicators: IndicatorSpec[];
   entry: ConditionGroup;
   exit?: ConditionGroup;
@@ -145,6 +148,7 @@ export interface BacktestMetrics {
   avgWinPct: number;
   avgLossPct: number;
   totalFees: number;
+  blockedByRegime?: number;
 }
 
 export interface BacktestResult {
@@ -251,6 +255,8 @@ export interface LiveTestEvaluation {
   totalFees: number;
   elapsedMs: number;
   candlesInWindow: number;
+  blockedByRegime: number;
+  currentRegimeAllowed: boolean;
 }
 
 export type AppView = 'backtest' | 'finder' | 'live';

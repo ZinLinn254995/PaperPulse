@@ -3,6 +3,7 @@ import type {
   ConditionGroup,
   IndicatorSpec,
   IndicatorType,
+  MarketRegimeId,
   Operand,
   StrategyCondition,
   StrategyConfig,
@@ -50,6 +51,14 @@ const VALID_OPERATORS = new Set<ComparisonOperator>([
 ]);
 
 const VALID_TIMEFRAMES = new Set<Timeframe>(['1m', '5m', '15m', '1h', '4h', '1d']);
+
+const CANONICAL_REGIMES: readonly MarketRegimeId[] = [
+  'bull_trend',
+  'bear_trend',
+  'ranging',
+  'high_vol',
+];
+const VALID_REGIMES = new Set<MarketRegimeId>(CANONICAL_REGIMES);
 
 export interface ParseStrategyResult {
   ok: boolean;
@@ -305,6 +314,30 @@ export function parseAndValidateStrategy(rawInput: string): ParseStrategyResult 
   const timeframe = tfRaw && VALID_TIMEFRAMES.has(tfRaw) ? tfRaw : undefined;
   const symbol = typeof root.symbol === 'string' && root.symbol.trim() ? root.symbol.trim().toUpperCase() : undefined;
 
+  let allowedRegimes: MarketRegimeId[] | undefined;
+  if (root.allowedRegimes !== undefined && root.allowedRegimes !== null) {
+    if (!Array.isArray(root.allowedRegimes)) {
+      errors.push('"allowedRegimes" must be an array of regime IDs (e.g. ["bull_trend", "ranging"]).');
+    } else if (root.allowedRegimes.length === 0) {
+      errors.push('"allowedRegimes" must contain at least one regime or be omitted to allow all regimes.');
+    } else {
+      const picked = new Set<MarketRegimeId>();
+      root.allowedRegimes.forEach((item, idx) => {
+        const clean = typeof item === 'string' ? (item.trim().toLowerCase() as MarketRegimeId) : ('' as MarketRegimeId);
+        if (!VALID_REGIMES.has(clean)) {
+          errors.push(
+            `allowedRegimes[${idx}] "${String(item)}" is invalid. Allowed: ${CANONICAL_REGIMES.join(', ')}.`
+          );
+          return;
+        }
+        picked.add(clean);
+      });
+      if (picked.size > 0 && picked.size < CANONICAL_REGIMES.length) {
+        allowedRegimes = CANONICAL_REGIMES.filter((id) => picked.has(id));
+      }
+    }
+  }
+
   if (errors.length > 0 || !entry) {
     return { ok: false, errors };
   }
@@ -315,6 +348,7 @@ export function parseAndValidateStrategy(rawInput: string): ParseStrategyResult 
     symbol,
     timeframe,
     side: sideRaw === 'short' ? 'short' : 'long',
+    ...(allowedRegimes ? { allowedRegimes } : {}),
     indicators,
     entry,
     exit,

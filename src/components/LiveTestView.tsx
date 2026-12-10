@@ -34,6 +34,12 @@ import {
 import { CandlestickChart } from './CandlestickChart';
 import { EquityChart } from './EquityChart';
 import { CustomSelect } from './CustomSelect';
+import { getRegimeColorClass, renderRegimeIcon } from './RegimeBreakdownPanel';
+import {
+  detectMarketRegimes,
+  formatRegimeGuardShort,
+  normalizeAllowedRegimes,
+} from '../lib/marketRegime';
 import { t } from '../lib/i18n';
 
 const SYMBOL_OPTIONS = DEFAULT_SYMBOLS.map((sym) => ({
@@ -225,6 +231,11 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
   }, [sessions, candlesByKey, livePrices, nowTs]);
 
   const selectedEval = selectedSession ? evaluations[selectedSession.id] ?? null : null;
+
+  const currentRegime = useMemo(() => {
+    if (!selectedEval || selectedEval.candles.length < 25) return null;
+    return detectMarketRegimes(selectedEval.candles).current;
+  }, [selectedEval]);
 
   const filteredClosedTrades = useMemo(() => {
     if (!selectedEval) return [];
@@ -425,6 +436,13 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                 <span className="text-xs font-mono text-slate-500 tabular-nums">
                   {selectedSession.symbol.replace('USDT', '/USDT')} · {selectedSession.timeframe} ·{' '}
                   {selectedSession.strategy.side.toUpperCase()}
+                  {normalizeAllowedRegimes(selectedSession.strategy.allowedRegimes) && (
+                    <span className="text-blue-600 dark:text-blue-400 font-medium">
+                      {` · Guard: ${formatRegimeGuardShort(
+                        selectedSession.strategy.allowedRegimes
+                      )}`}
+                    </span>
+                  )}
                 </span>
               </div>
               <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
@@ -437,6 +455,11 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                 <span>
                   Live: {formatPrice(selectedEval.currentPrice)}
                 </span>
+                {selectedEval.blockedByRegime > 0 && (
+                  <span className="text-amber-600 dark:text-amber-400">
+                    Guarded: {selectedEval.blockedByRegime} skipped
+                  </span>
+                )}
               </div>
             </div>
 
@@ -735,24 +758,56 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                 </button>
               </div>
 
-              {resultTab === 'trades' && (
-                <div className="flex items-center gap-0.5 p-0.5 rounded bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
-                  {(['all', 'win', 'loss'] as const).map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      onClick={() => setTradeFilter(f)}
-                      className={`px-2 py-0.5 text-[11px] font-medium rounded capitalize transition-colors cursor-pointer ${
-                        tradeFilter === f
-                          ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                          : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
-                      }`}
+              <div className="flex flex-wrap items-center gap-3">
+                {currentRegime && (
+                  <span
+                    className="inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-slate-500"
+                    title={currentRegime.guidance}
+                  >
+                    <span
+                      className={`inline-flex items-center gap-1 font-semibold ${getRegimeColorClass(
+                        currentRegime.regime
+                      )}`}
                     >
-                      {f}
-                    </button>
-                  ))}
-                </div>
-              )}
+                      {renderRegimeIcon(currentRegime.regime, 'w-3 h-3 shrink-0')}
+                      <span>{currentRegime.label}</span>
+                    </span>
+                    <span className="text-slate-400 dark:text-slate-600">
+                      · ADX {currentRegime.adx.toFixed(1)}
+                    </span>
+                    {normalizeAllowedRegimes(selectedSession.strategy.allowedRegimes) && (
+                      <span
+                        className={`font-sans font-medium ${
+                          selectedEval.currentRegimeAllowed
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        · {selectedEval.currentRegimeAllowed ? 'Allowed' : 'NO TRADE'}
+                      </span>
+                    )}
+                  </span>
+                )}
+
+                {resultTab === 'trades' && (
+                  <div className="flex items-center gap-0.5 p-0.5 rounded bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
+                    {(['all', 'win', 'loss'] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setTradeFilter(f)}
+                        className={`px-2 py-0.5 text-[11px] font-medium rounded capitalize transition-colors cursor-pointer ${
+                          tradeFilter === f
+                            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                            : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             {resultTab === 'trades' ? (

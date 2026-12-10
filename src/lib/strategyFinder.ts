@@ -3,11 +3,19 @@ import type {
   Candle,
   ConditionGroup,
   IndicatorSpec,
+  MarketRegimeId,
   StrategyConfig,
   Timeframe,
 } from '../types/trading';
 import { runBacktest } from './backtestEngine';
 import { type IndicatorSeriesMap, computeStrategyIndicators } from './indicators';
+import {
+  ALL_MARKET_REGIMES,
+  analyzeRegimePerformance,
+  detectMarketRegimes,
+  getDefaultRegimesForStyle,
+  normalizeAllowedRegimes,
+} from './marketRegime';
 
 export type StrategyStyle = 'Trend' | 'Reversion' | 'Breakout' | 'Momentum';
 export type FinderRankBy = 'balanced' | 'profit' | 'winrate' | 'drawdown';
@@ -708,6 +716,7 @@ export function scanStrategies(
   if (candles.length < 40) return [];
   const candidates = buildCandidateStrategies(symbol, timeframe);
   const slices = prepareOosSlices(candles);
+  const precomputedRegimes = detectMarketRegimes(candles).regimes;
 
   const savedCandidates: FinderCandidate[] = savedConfigs.map((cfg, idx) => ({
     id: `saved-${idx}`,
@@ -725,6 +734,7 @@ export function scanStrategies(
       startIndex: 1,
       endIndex: slices.splitIndex - 1,
       precomputedSeries,
+      precomputedRegimes,
     });
     const testResult = runBacktest(candles, cand.config, {
       initialCapital,
@@ -732,12 +742,14 @@ export function scanStrategies(
       slippagePct,
       startIndex: slices.splitIndex,
       precomputedSeries,
+      precomputedRegimes,
     });
     const result = runBacktest(candles, cand.config, {
       initialCapital,
       feePct,
       slippagePct,
       precomputedSeries,
+      precomputedRegimes,
     });
     const validation = buildOosValidation(trainResult, testResult, slices);
 
@@ -1168,13 +1180,33 @@ function synthesizeRandomStrategy(
   };
 }
 
+function maybeAttachRegimeGuard(
+  rng: () => number,
+  cand: FinderCandidate
+): FinderCandidate {
+  // ~35% of Gen-1 candidates include a causal style-matched Market Regime Guard
+  if (rng() >= 0.35) return cand;
+  const defaultGuard = getDefaultRegimesForStyle(cand.style, cand.config.side);
+  const strictSingle = rng() < 0.35 ? [defaultGuard[0]] : defaultGuard;
+  const allowedRegimes = normalizeAllowedRegimes(strictSingle);
+  if (!allowedRegimes) return cand;
+  return {
+    ...cand,
+    config: {
+      ...cand.config,
+      allowedRegimes,
+    },
+  };
+}
+
 /**
- * Mutates a winning strategy's indicator periods and risk parameters to breed stronger offspring.
+ * Mutates a winning strategy's indicator periods, risk parameters, and optional Train-only Regime Guard.
  */
 function mutateWinner(
   rng: () => number,
   parent: FinderRankedResult,
-  idNum: number
+  idNum: number,
+  trainSuggestedRegimes?: MarketRegimeId[]
 ): FinderCandidate {
   const clone: StrategyConfig = JSON.parse(JSON.stringify(parent.config));
 
@@ -1209,6 +1241,11 @@ function mutateWinner(
     );
   }
 
+  // Strictly Train-only Regime Guard mutation (zero leakage from unseen Test 30%)
+  if (trainSuggestedRegimes && trainSuggestedRegimes.length > 0 && rng() < 0.5) {
+    clone.allowedRegimes = trainSuggestedRegimes;
+  }
+
   const baseName = clone.name.replace(/\s*\[Evolved.*\]$/, '');
   clone.name = `${baseName} [Evolved]`;
 
@@ -1240,6 +1277,8 @@ export function discoverNewStrategies(
   const rng = createRng(seed);
   const seen = new Set<string>();
   const slices = prepareOosSlices(candles);
+  const regimeSnapshot = detectMarketRegimes(candles);
+  const precomputedRegimes = regimeSnapshot.regimes;
 
   interface Gen1Entry {
     cand: FinderCandidate;
@@ -1254,6 +1293,7 @@ export function discoverNewStrategies(
   const registerOnTrain = (cand: FinderCandidate, isGen1: boolean) => {
     const sig = JSON.stringify({
       side: cand.config.side,
+      allowedRegimes: cand.config.allowedRegimes ?? null,
       indicators: cand.config.indicators,
       entry: cand.config.entry,
       exit: cand.config.exit,
@@ -1270,6 +1310,7 @@ export function discoverNewStrategies(
       startIndex: 1,
       endIndex: slices.splitIndex - 1,
       precomputedSeries,
+      precomputedRegimes,
     });
     const entry: Gen1Entry = {
       cand,
@@ -1283,7 +1324,8 @@ export function discoverNewStrategies(
 
   // Generation 1: 85 freshly synthesized multi-indicator strategies evaluated ONLY on Train (70%)
   for (let i = 1; i <= 85; i++) {
-    registerOnTrain(synthesizeRandomStrategy(rng, symbol, timeframe, seed + i), true);
+    const baseCand = synthesizeRandomStrategy(rng, symbol, timeframe, seed + i);
+    registerOnTrain(maybeAttachRegimeGuard(rng, baseCand), true);
   }
 
   // Generation 2: Evolve the Top 8 Train performers into 32 mutated offspring (zero leakage from Test 30%)
@@ -1294,6 +1336,20 @@ export function discoverNewStrategies(
 
   let evoSeq = 1;
   for (const parent of topGen1Parents) {
+    // Derive strictly Train-only losing-regime filter (using ONLY Train 70% trades)
+    const trainRegimePerf = analyzeRegimePerformance(
+      parent.trainResult.trades,
+      candles,
+      regimeSnapshot
+    );
+    const trainLosing = new Set(
+      trainRegimePerf.rows.filter((r) => r.trades > 0 && r.netPnl < 0).map((r) => r.regime)
+    );
+    const trainSuggestedRegimes =
+      trainLosing.size > 0
+        ? normalizeAllowedRegimes(ALL_MARKET_REGIMES.filter((id) => !trainLosing.has(id)))
+        : undefined;
+
     const dummyParentRanked: FinderRankedResult = {
       id: parent.cand.id,
       style: parent.cand.style,
@@ -1316,7 +1372,10 @@ export function discoverNewStrategies(
       score: parent.trainScore,
     };
     for (let k = 0; k < 4; k++) {
-      registerOnTrain(mutateWinner(rng, dummyParentRanked, seed + 1000 + evoSeq++), false);
+      registerOnTrain(
+        mutateWinner(rng, dummyParentRanked, seed + 1000 + evoSeq++, trainSuggestedRegimes),
+        false
+      );
     }
   }
 
@@ -1329,12 +1388,14 @@ export function discoverNewStrategies(
         slippagePct,
         startIndex: slices.splitIndex,
         precomputedSeries,
+        precomputedRegimes,
       });
       const result = runBacktest(candles, cand.config, {
         initialCapital,
         feePct,
         slippagePct,
         precomputedSeries,
+        precomputedRegimes,
       });
       const validation = buildOosValidation(trainResult, testResult, slices);
 

@@ -113,6 +113,8 @@ export const TRANSLATIONS: Record<'en', Record<string, string>> = {
     savedLabel: 'Saved',
     noSavedStrategies: 'No saved strategies yet.',
     strategyRules: 'Rules',
+    regimeAnalysis: 'Regime',
+    multiCoinStress: 'Multi-Coin',
   },
 };
 

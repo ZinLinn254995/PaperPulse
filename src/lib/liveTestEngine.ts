@@ -9,6 +9,7 @@ import type {
 } from '../types/trading';
 import { computeStrategyIndicators, evaluateConditionGroup } from './indicators';
 import { getIntervalMs } from './marketApi';
+import { detectMarketRegimes, normalizeAllowedRegimes } from './marketRegime';
 
 interface ActiveLivePos {
   side: 'long' | 'short';
@@ -104,8 +105,14 @@ export function evaluateLiveTestSession(
       totalFees: 0,
       elapsedMs,
       candlesInWindow: 0,
+      blockedByRegime: 0,
+      currentRegimeAllowed: true,
     };
   }
+
+  const normalizedAllowed = normalizeAllowedRegimes(session.strategy.allowedRegimes);
+  const allowedRegimeSet = normalizedAllowed ? new Set(normalizedAllowed) : null;
+  const regimeSnapshot = allowedRegimeSet ? detectMarketRegimes(workingCandles) : null;
 
   // Find the first candle overlapping or after session.startedAt
   let liveStartIndex = workingCandles.findIndex((c) => c.time + intervalMs > session.startedAt);
@@ -119,6 +126,7 @@ export function evaluateLiveTestSession(
   let lastExitIndex = -999;
   let peakEquity = initialCapital;
   let maxDrawdownPct = 0;
+  let blockedByRegime = 0;
 
   const closedTrades: TradeRecord[] = [];
   const equityCurve: EquityPoint[] = [
@@ -239,23 +247,28 @@ export function evaluateLiveTestSession(
     if (position === null && i - lastExitIndex > cooldownCandles && cash > 10) {
       const entryEval = evaluateConditionGroup(session.strategy.entry, workingCandles, indicatorSeries, i);
       if (entryEval.matched) {
-        const allocation = cash * (Math.min(100, Math.max(1, positionSizePct)) / 100);
-        const notional = allocation / (1 + feeRate);
-        const entryFee = notional * feeRate;
-        const quantity = notional / c.close;
+        const barRegime = regimeSnapshot ? (regimeSnapshot.regimes[i] ?? 'ranging') : null;
+        if (allowedRegimeSet && barRegime && !allowedRegimeSet.has(barRegime)) {
+          blockedByRegime += 1;
+        } else {
+          const allocation = cash * (Math.min(100, Math.max(1, positionSizePct)) / 100);
+          const notional = allocation / (1 + feeRate);
+          const entryFee = notional * feeRate;
+          const quantity = notional / c.close;
 
-        if (quantity > 0 && notional > 1) {
-          cash -= notional + entryFee;
-          position = {
-            side: session.strategy.side,
-            entryTime: Math.max(c.time, session.startedAt),
-            entryIndex: i,
-            entryPrice: c.close,
-            quantity,
-            notional,
-            entryFee,
-            peakPrice: c.close,
-          };
+          if (quantity > 0 && notional > 1) {
+            cash -= notional + entryFee;
+            position = {
+              side: session.strategy.side,
+              entryTime: Math.max(c.time, session.startedAt),
+              entryIndex: i,
+              entryPrice: c.close,
+              quantity,
+              notional,
+              entryFee,
+              peakPrice: c.close,
+            };
+          }
         }
       }
     }
@@ -394,6 +407,11 @@ export function evaluateLiveTestSession(
     });
   }
 
+  const currentRegimeAllowed =
+    !allowedRegimeSet ||
+    !regimeSnapshot?.current ||
+    allowedRegimeSet.has(regimeSnapshot.current.regime);
+
   return {
     sessionId: session.id,
     candles: workingCandles,
@@ -419,5 +437,7 @@ export function evaluateLiveTestSession(
     totalFees,
     elapsedMs,
     candlesInWindow: Math.max(0, workingCandles.length - evalStart),
+    blockedByRegime,
+    currentRegimeAllowed,
   };
 }
