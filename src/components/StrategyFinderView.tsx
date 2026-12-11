@@ -13,9 +13,11 @@ import {
 import type {
   AppLang,
   Candle,
+  SavedStrategy,
   StrategyConfig,
   Timeframe,
 } from '../types/trading';
+import { getStrategyFingerprint } from '../lib/strategyParser';
 import {
   type FinderRankBy,
   type StrategyStyle,
@@ -57,6 +59,7 @@ interface StrategyFinderViewProps {
     formattedJson: string,
     limit?: number
   ) => void;
+  savedStrategies: SavedStrategy[];
   onSaveStrategy: (strategy: StrategyConfig, formattedJson: string) => void;
 }
 
@@ -132,6 +135,7 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
   slippagePct,
   onSlippagePctChange,
   onApplyAndBacktest,
+  savedStrategies,
   onSaveStrategy,
 }) => {
   const [discoverSymbol, setDiscoverSymbol] = useState<string>(defaultSymbol);
@@ -252,6 +256,11 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
     if (candles.length < 2) return null;
     return `${formatTimestamp(candles[0].time)} – ${formatTimestamp(candles[candles.length - 1].time)}`;
   }, [candles]);
+
+  const savedFingerprints = useMemo(
+    () => new Set(savedStrategies.map((s) => getStrategyFingerprint(s.config))),
+    [savedStrategies]
+  );
 
   const handleSaveItem = (id: string, config: StrategyConfig) => {
     onSaveStrategy(config, JSON.stringify(config, null, 2));
@@ -576,7 +585,8 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
             {rankedResults.slice(0, 20).map((item, idx) => {
               const m = item.result.metrics;
               const v = item.validation;
-              const isSaved = Boolean(savedIds[item.id]);
+              const isSaved =
+                Boolean(savedIds[item.id]) || savedFingerprints.has(getStrategyFingerprint(item.config));
               const isCopied = copiedId === item.id;
 
               return (
@@ -798,7 +808,8 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
                 {rankedResults.slice(0, 20).map((item, idx) => {
                   const m = item.result.metrics;
                   const v = item.validation;
-                  const isSaved = Boolean(savedIds[item.id]);
+                  const isSaved =
+                    Boolean(savedIds[item.id]) || savedFingerprints.has(getStrategyFingerprint(item.config));
                   const isCopied = copiedId === item.id;
 
                   return (

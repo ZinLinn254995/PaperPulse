@@ -12,7 +12,7 @@ import type {
   SavedStrategy,
   StrategyConfig,
 } from '../types/trading';
-import { formatConditionHuman } from '../lib/strategyParser';
+import { formatConditionHuman, getStrategyFingerprint } from '../lib/strategyParser';
 import { formatRegimeGuardFull, normalizeAllowedRegimes } from '../lib/marketRegime';
 import { t } from '../lib/i18n';
 
@@ -161,12 +161,14 @@ export const SavedStrategiesBar: React.FC<SavedStrategiesBarProps> = ({
     [activeStrategy]
   );
 
+  const activeFingerprint = useMemo(
+    () => getStrategyFingerprint(activeStrategy),
+    [activeStrategy]
+  );
+
   const isActiveSaved = useMemo(
-    () =>
-      savedStrategies.some(
-        (s) => s.config.name.toLowerCase() === activeStrategy.name.toLowerCase()
-      ),
-    [savedStrategies, activeStrategy.name]
+    () => savedStrategies.some((s) => getStrategyFingerprint(s.config) === activeFingerprint),
+    [savedStrategies, activeFingerprint]
   );
 
   const handleCopyJson = async (id: string, rawJson: string) => {
@@ -210,8 +212,7 @@ export const SavedStrategiesBar: React.FC<SavedStrategiesBarProps> = ({
       {savedStrategies.length > 0 && (
         <div className="border-t border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80">
           {savedStrategies.map((item) => {
-            const isCurrent =
-              item.config.name.toLowerCase() === activeStrategy.name.toLowerCase();
+            const isCurrent = getStrategyFingerprint(item.config) === activeFingerprint;
             const rawJson = item.rawJson || JSON.stringify(item.config, null, 2);
 
             return (

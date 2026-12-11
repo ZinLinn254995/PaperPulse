@@ -422,3 +422,25 @@ export function formatConditionHuman(cond: StrategyCondition): string {
   };
   return `${cond.left} ${opMap[cond.operator]} ${cond.right}`;
 }
+
+/**
+ * Canonical structural fingerprint of a strategy's trading logic, parameters, risk,
+ * regime guard, symbol, and timeframe so distinct variations with similar names never collide.
+ */
+export function getStrategyFingerprint(strategy: StrategyConfig): string {
+  const sortedRegimes =
+    strategy.allowedRegimes && strategy.allowedRegimes.length > 0
+      ? [...strategy.allowedRegimes].sort()
+      : null;
+
+  return JSON.stringify({
+    symbol: (strategy.symbol ?? '').trim().toUpperCase(),
+    timeframe: (strategy.timeframe ?? '').trim().toLowerCase(),
+    side: strategy.side,
+    allowedRegimes: sortedRegimes,
+    indicators: strategy.indicators,
+    entry: strategy.entry,
+    exit: strategy.exit ?? null,
+    risk: strategy.risk,
+  });
+}

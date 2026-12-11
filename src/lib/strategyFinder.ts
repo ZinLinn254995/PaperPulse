@@ -1199,6 +1199,53 @@ function maybeAttachRegimeGuard(
   };
 }
 
+function syncEvolvedStrategyName(baseName: string, indicators: IndicatorSpec[]): string {
+  const byId = new Map(indicators.map((ind) => [ind.id, ind]));
+  let name = baseName;
+
+  const maFast = byId.get('ma_fast') ?? byId.get('ema_fast');
+  const maSlow = byId.get('ma_slow') ?? byId.get('ema_slow');
+  if (maFast?.period !== undefined && maSlow?.period !== undefined) {
+    name = name
+      .replace(/(EMA|SMA)\(\d+\/\d+\)/, `$1(${maFast.period}/${maSlow.period})`)
+      .replace(/EMA\s+\d+\/\d+/, `EMA ${maFast.period}/${maSlow.period}`);
+  }
+
+  const macd = byId.get('macd');
+  if (macd?.fast !== undefined && macd?.slow !== undefined && macd?.signal !== undefined) {
+    name = name.replace(/MACD\(\d+\/\d+\/\d+\)/, `MACD(${macd.fast}/${macd.slow}/${macd.signal})`);
+  }
+
+  const vwap = byId.get('vwap');
+  if (vwap?.period !== undefined) {
+    name = name.replace(/VWAP\(\d+\)/, `VWAP(${vwap.period})`);
+  }
+
+  const bb = byId.get('bb');
+  if (bb?.period !== undefined) {
+    name = name.replace(/BB\(\d+([,)])/, `BB(${bb.period}$1`);
+  }
+
+  const dc = byId.get('dc');
+  if (dc?.period !== undefined) {
+    name = name.replace(/Donchian\(\d+\)/, `Donchian(${dc.period})`);
+  }
+
+  const rsi = byId.get('rsi');
+  if (rsi?.period !== undefined) {
+    name = name.replace(/RSI\(\d+:/, `RSI(${rsi.period}:`);
+  }
+
+  const singleEma = byId.get('ema_trend') ?? byId.get('ema_t') ?? byId.get('ema_f') ?? byId.get('ema');
+  if (singleEma?.period !== undefined) {
+    name = name
+      .replace(/EMA\(\d+\)(?!\/)/, `EMA(${singleEma.period})`)
+      .replace(/EMA\d+(?!\/)/, `EMA${singleEma.period}`);
+  }
+
+  return name;
+}
+
 /**
  * Mutates a winning strategy's indicator periods, risk parameters, and optional Train-only Regime Guard.
  */
@@ -1224,6 +1271,13 @@ function mutateWinner(
     return next;
   });
 
+  // Preserve fast < slow ordering for dual-MA strategies after mutation
+  const fastMa = clone.indicators.find((i) => i.id === 'ma_fast' || i.id === 'ema_fast');
+  const slowMa = clone.indicators.find((i) => i.id === 'ma_slow' || i.id === 'ema_slow');
+  if (fastMa?.period !== undefined && slowMa?.period !== undefined && slowMa.period <= fastMa.period + 2) {
+    slowMa.period = Math.min(120, fastMa.period + 4);
+  }
+
   // Slightly tune SL / TP / Trailing Stop
   if (clone.risk.stopLossPct !== undefined) {
     clone.risk.stopLossPct = Number(
@@ -1246,8 +1300,9 @@ function mutateWinner(
     clone.allowedRegimes = trainSuggestedRegimes;
   }
 
-  const baseName = clone.name.replace(/\s*\[Evolved.*\]$/, '');
-  clone.name = `${baseName} [Evolved]`;
+  const rawBaseName = clone.name.replace(/\s*\[Evolved.*\]$/, '');
+  const syncedBaseName = syncEvolvedStrategyName(rawBaseName, clone.indicators);
+  clone.name = `${syncedBaseName} [Evolved]`;
 
   return {
     id: `evo-${idNum}`,

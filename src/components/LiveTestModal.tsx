@@ -9,6 +9,7 @@ import type {
 } from '../types/trading';
 import { LEVERAGE_PRESETS, normalizeLeverage } from '../lib/backtestEngine';
 import { DEFAULT_SYMBOLS, TIMEFRAMES } from '../lib/marketApi';
+import { getStrategyFingerprint } from '../lib/strategyParser';
 import { CustomSelect } from './CustomSelect';
 import { t } from '../lib/i18n';
 
@@ -51,15 +52,22 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
   lang,
 }) => {
   const allOptions = useMemo(() => {
-    const map = new Map<string, StrategyConfig>();
-    map.set(activeStrategy.name, activeStrategy);
+    const seen = new Set<string>();
+    const list: { key: string; config: StrategyConfig }[] = [];
+    const activeFp = getStrategyFingerprint(activeStrategy);
+    seen.add(activeFp);
+    list.push({ key: 'active', config: activeStrategy });
+
     for (const s of savedStrategies) {
-      if (!map.has(s.config.name)) map.set(s.config.name, s.config);
+      const fp = getStrategyFingerprint(s.config);
+      if (seen.has(fp)) continue;
+      seen.add(fp);
+      list.push({ key: s.id, config: s.config });
     }
-    return Array.from(map.values());
+    return list;
   }, [activeStrategy, savedStrategies]);
 
-  const [selectedName, setSelectedName] = useState<string>(activeStrategy.name);
+  const [selectedKey, setSelectedKey] = useState<string>('active');
   const [symbol, setSymbol] = useState<string>(defaultSymbol);
   const [timeframe, setTimeframe] = useState<Timeframe>(defaultTimeframe);
   const [capitalInput, setCapitalInput] = useState<string>(String(defaultCapital));
@@ -69,7 +77,7 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    setSelectedName(activeStrategy.name);
+    setSelectedKey('active');
     setSymbol(activeStrategy.symbol || defaultSymbol);
     setTimeframe(activeStrategy.timeframe || defaultTimeframe);
     setCapitalInput(String(defaultCapital));
@@ -96,14 +104,15 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  const selectedStrategy = useMemo(
-    () => allOptions.find((s) => s.name === selectedName) ?? activeStrategy,
-    [allOptions, selectedName, activeStrategy]
+  const selectedEntry = useMemo(
+    () => allOptions.find((o) => o.key === selectedKey) ?? allOptions[0],
+    [allOptions, selectedKey]
   );
+  const selectedStrategy = selectedEntry?.config ?? activeStrategy;
 
-  const handleStrategyChange = (name: string) => {
-    setSelectedName(name);
-    const found = allOptions.find((s) => s.name === name);
+  const handleStrategyChange = (key: string) => {
+    setSelectedKey(key);
+    const found = allOptions.find((o) => o.key === key)?.config;
     if (found?.symbol) setSymbol(found.symbol);
     if (found?.timeframe) setTimeframe(found.timeframe);
   };
@@ -169,11 +178,17 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-slate-500">Strategy</label>
             <CustomSelect
-              value={selectedStrategy.name}
-              options={allOptions.map((s) => ({
-                value: s.name,
+              value={selectedEntry?.key ?? 'active'}
+              options={allOptions.map(({ key, config: s }) => ({
+                value: key,
                 label: s.name,
-                hint: s.side.toUpperCase(),
+                hint: [
+                  s.side.toUpperCase(),
+                  s.risk.stopLossPct !== undefined ? `SL ${s.risk.stopLossPct}%` : null,
+                  s.risk.takeProfitPct !== undefined ? `TP ${s.risk.takeProfitPct}%` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
               }))}
               onChange={handleStrategyChange}
               ariaLabel="Strategy"

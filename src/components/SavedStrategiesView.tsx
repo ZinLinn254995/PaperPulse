@@ -19,6 +19,7 @@ import type {
 } from '../types/trading';
 import { formatTimestamp } from '../lib/marketApi';
 import { formatRegimeGuardShort, normalizeAllowedRegimes } from '../lib/marketRegime';
+import { getStrategyFingerprint } from '../lib/strategyParser';
 import { t } from '../lib/i18n';
 
 interface SavedStrategiesViewProps {
@@ -90,12 +91,14 @@ export const SavedStrategiesView: React.FC<SavedStrategiesViewProps> = ({
     [activeStrategy]
   );
 
+  const activeFingerprint = useMemo(
+    () => getStrategyFingerprint(activeStrategy),
+    [activeStrategy]
+  );
+
   const isActiveSaved = useMemo(
-    () =>
-      savedStrategies.some(
-        (s) => s.config.name.toLowerCase() === activeStrategy.name.toLowerCase()
-      ),
-    [savedStrategies, activeStrategy.name]
+    () => savedStrategies.some((s) => getStrategyFingerprint(s.config) === activeFingerprint),
+    [savedStrategies, activeFingerprint]
   );
 
   const filteredStrategies = useMemo(() => {
@@ -237,8 +240,7 @@ export const SavedStrategiesView: React.FC<SavedStrategiesViewProps> = ({
       ) : (
         <div className="divide-y divide-slate-200 dark:divide-slate-800/80">
           {filteredStrategies.map((item) => {
-            const isCurrent =
-              item.config.name.toLowerCase() === activeStrategy.name.toLowerCase();
+            const isCurrent = getStrategyFingerprint(item.config) === activeFingerprint;
             const rawJson = item.rawJson || JSON.stringify(item.config, null, 2);
             const guard = normalizeAllowedRegimes(item.config.allowedRegimes);
             const isCopied = copiedId === item.id;

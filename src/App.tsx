@@ -29,7 +29,7 @@ import type {
   Timeframe,
 } from './types/trading';
 import { buildAiStrategyPrompt, getPresetSavedStrategies } from './lib/strategyPrompt';
-import { parseAndValidateStrategy } from './lib/strategyParser';
+import { getStrategyFingerprint, parseAndValidateStrategy } from './lib/strategyParser';
 import { LEVERAGE_PRESETS, normalizeLeverage, runBacktest } from './lib/backtestEngine';
 import { buildBacktestReportForAi } from './lib/backtestReport';
 import {
@@ -616,12 +616,14 @@ export default function App() {
   };
 
   const handleSaveToLibrary = (strategy: StrategyConfig, formattedJson: string) => {
+    const incomingFp = getStrategyFingerprint(strategy);
     setSavedStrategies((prev) => {
-      const existingIdx = prev.findIndex(
-        (s) => s.config.name.toLowerCase() === strategy.name.toLowerCase()
-      );
+      const existingIdx = prev.findIndex((s) => getStrategyFingerprint(s.config) === incomingFp);
       const entry: SavedStrategy = {
-        id: existingIdx >= 0 ? prev[existingIdx].id : `user-${Date.now()}`,
+        id:
+          existingIdx >= 0
+            ? prev[existingIdx].id
+            : `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         config: strategy,
         rawJson: formattedJson,
         updatedAt: Date.now(),
@@ -649,13 +651,10 @@ export default function App() {
     setView('backtest');
   };
 
-  const isActiveSaved = useMemo(
-    () =>
-      savedStrategies.some(
-        (s) => s.config.name.toLowerCase() === activeStrategy.name.toLowerCase()
-      ),
-    [savedStrategies, activeStrategy.name]
-  );
+  const isActiveSaved = useMemo(() => {
+    const activeFp = getStrategyFingerprint(activeStrategy);
+    return savedStrategies.some((s) => getStrategyFingerprint(s.config) === activeFp);
+  }, [savedStrategies, activeStrategy]);
 
   const handleCopyPrompt = async () => {
     await copyTextSafe(promptText);
@@ -871,6 +870,7 @@ export default function App() {
             slippagePct={slippagePct}
             onSlippagePctChange={setSlippagePct}
             onApplyAndBacktest={handleApplyAndBacktest}
+            savedStrategies={savedStrategies}
             onSaveStrategy={handleSaveToLibrary}
           />
         </div>
