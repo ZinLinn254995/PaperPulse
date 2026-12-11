@@ -788,84 +788,112 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
             )}
           </div>
 
-          {/* Tabbed Footer: Trades | Equity Curve */}
+          {/* Tabbed Footer: Trades | Equity Curve (Consistent with Backtest Workbench) */}
           <div>
-            <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-4">
-                <button
-                  type="button"
-                  onClick={() => setResultTab('trades')}
-                  className={`text-xs font-semibold pb-0.5 border-b-2 transition-colors cursor-pointer ${
-                    resultTab === 'trades'
-                      ? 'border-blue-500 text-slate-900 dark:text-slate-100'
-                      : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
+            <div className="border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between">
+              <div className="relative min-w-0">
+                <div
+                  role="tablist"
+                  aria-label="Live test detail views"
+                  className="relative z-10 flex items-center gap-1 lg:gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pl-2 pr-6 lg:px-4 -mb-px"
                 >
-                  {t(lang, 'tradeHistory')} ({selectedEval.totalTradesOpened})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setResultTab('equity')}
-                  className={`text-xs font-semibold pb-0.5 border-b-2 transition-colors cursor-pointer ${
-                    resultTab === 'equity'
-                      ? 'border-blue-500 text-slate-900 dark:text-slate-100'
-                      : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {t(lang, 'equityCurve')}
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                {currentRegime && (
-                  <span
-                    className="inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-slate-500"
-                    title={currentRegime.guidance}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={resultTab === 'trades'}
+                    onClick={() => setResultTab('trades')}
+                    className={`inline-flex items-center shrink-0 h-11 lg:h-10 px-2.5 lg:px-0 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer active:bg-slate-100/70 dark:active:bg-slate-800/50 lg:active:bg-transparent ${
+                      resultTab === 'trades'
+                        ? 'border-blue-500 text-slate-900 dark:text-slate-100'
+                        : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
                   >
-                    <span
-                      className={`inline-flex items-center gap-1 font-semibold ${getRegimeColorClass(
-                        currentRegime.regime
-                      )}`}
-                    >
-                      {renderRegimeIcon(currentRegime.regime, 'w-3 h-3 shrink-0')}
-                      <span>{currentRegime.label}</span>
+                    <span>{t(lang, 'tradeHistory')}</span>
+                    <span className="ml-1 font-mono tabular-nums text-[11px] opacity-80">
+                      ({selectedEval.totalTradesOpened})
                     </span>
-                    <span className="text-slate-400 dark:text-slate-600">
-                      · ADX {currentRegime.adx.toFixed(1)}
-                    </span>
-                    {normalizeAllowedRegimes(selectedSession.strategy.allowedRegimes) && (
-                      <span
-                        className={`font-sans font-medium ${
-                          selectedEval.currentRegimeAllowed
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-amber-600 dark:text-amber-400'
-                        }`}
-                      >
-                        · {selectedEval.currentRegimeAllowed ? 'Allowed' : 'NO TRADE'}
-                      </span>
-                    )}
-                  </span>
-                )}
-
-                {resultTab === 'trades' && (
-                  <div className="flex items-center gap-0.5 p-0.5 rounded bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
-                    {(['all', 'win', 'loss'] as const).map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => setTradeFilter(f)}
-                        className={`px-2 py-0.5 text-[11px] font-medium rounded capitalize transition-colors cursor-pointer ${
-                          tradeFilter === f
-                            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                            : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
-                        }`}
-                      >
-                        {f}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={resultTab === 'equity'}
+                    onClick={() => setResultTab('equity')}
+                    className={`inline-flex items-center shrink-0 h-11 lg:h-10 px-2.5 lg:px-0 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer active:bg-slate-100/70 dark:active:bg-slate-800/50 lg:active:bg-transparent ${
+                      resultTab === 'equity'
+                        ? 'border-blue-500 text-slate-900 dark:text-slate-100'
+                        : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {t(lang, 'equityCurve')}
+                  </button>
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-0 top-0 bottom-px z-20 w-7 bg-gradient-to-l from-white dark:from-[#111824] to-transparent lg:hidden"
+                />
               </div>
+
+              {(currentRegime || resultTab === 'trades') && (
+                <div className="px-3.5 py-2 lg:px-0 lg:pr-4 lg:py-0 border-t border-slate-200/80 dark:border-slate-800/80 lg:border-t-0 bg-slate-50/60 dark:bg-[#0D131D]/50 lg:bg-transparent flex flex-col sm:flex-row sm:items-center sm:justify-between lg:justify-end gap-2 lg:gap-3 shrink-0">
+                  {currentRegime && (
+                    <div
+                      className="flex items-center justify-between sm:justify-start gap-2 text-xs lg:text-[11px] font-mono tabular-nums text-slate-500 min-w-0"
+                      title={currentRegime.guidance}
+                    >
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <span className="shrink-0">Now:</span>
+                        <span
+                          className={`inline-flex items-center gap-1 font-semibold truncate ${getRegimeColorClass(
+                            currentRegime.regime
+                          )}`}
+                        >
+                          {renderRegimeIcon(
+                            currentRegime.regime,
+                            'w-3.5 h-3.5 lg:w-3 lg:h-3 shrink-0'
+                          )}
+                          <span className="truncate">{currentRegime.label}</span>
+                        </span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-slate-400 dark:text-slate-500 shrink-0">
+                        <span className="hidden sm:inline" aria-hidden="true">
+                          ·
+                        </span>
+                        <span>ADX {currentRegime.adx.toFixed(1)}</span>
+                        {normalizeAllowedRegimes(selectedSession.strategy.allowedRegimes) && (
+                          <span
+                            className={`font-sans font-medium ${
+                              selectedEval.currentRegimeAllowed
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-amber-600 dark:text-amber-400'
+                            }`}
+                          >
+                            · {selectedEval.currentRegimeAllowed ? 'Allowed' : 'NO TRADE'}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  )}
+
+                  {resultTab === 'trades' && (
+                    <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto items-center gap-0.5 p-0.5 rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800 shrink-0">
+                      {(['all', 'win', 'loss'] as const).map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          onClick={() => setTradeFilter(f)}
+                          className={`h-8 lg:h-6 px-3 lg:px-2 text-xs lg:text-[11px] font-medium rounded capitalize transition-colors whitespace-nowrap cursor-pointer ${
+                            tradeFilter === f
+                              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                              : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {resultTab === 'trades' ? (
@@ -874,9 +902,9 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                   {t(lang, 'noTradesYet')}
                 </div>
               ) : (
-                <div className="overflow-x-auto max-h-[260px] overflow-y-auto">
+                <div className="overflow-x-auto">
                   <table className="w-full text-xs">
-                    <thead className="sticky top-0 bg-slate-50 dark:bg-[#0D131D] text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                    <thead className="bg-slate-50 dark:bg-[#0D131D] text-slate-500 border-b border-slate-200 dark:border-slate-800">
                       <tr>
                         <th className="text-left font-medium px-4 py-2 whitespace-nowrap">
                           Entry Time
