@@ -7,6 +7,7 @@ import type {
   LiveTestSession,
   TradeRecord,
 } from '../types/trading';
+import { computeIsolatedLiquidationPrice, normalizeLeverage } from './backtestEngine';
 import { computeStrategyIndicators, evaluateConditionGroup } from './indicators';
 import { getIntervalMs } from './marketApi';
 import { detectMarketRegimes, normalizeAllowedRegimes } from './marketRegime';
@@ -17,8 +18,11 @@ interface ActiveLivePos {
   entryIndex: number;
   entryPrice: number;
   quantity: number;
+  margin: number;
+  leverage: number;
   notional: number;
   entryFee: number;
+  liquidationPrice?: number;
   peakPrice: number;
 }
 
@@ -53,6 +57,7 @@ export function evaluateLiveTestSession(
 ): LiveTestEvaluation {
   const initialCapital = Math.max(10, session.initialCapital);
   const feeRate = Math.max(0, session.feePct) / 100;
+  const leverage = normalizeLeverage(session.leverage);
   const intervalMs = getIntervalMs(session.timeframe);
   const endTime = session.status === 'stopped' && session.stoppedAt ? session.stoppedAt : now;
   const elapsedMs = Math.max(0, endTime - session.startedAt);
@@ -103,6 +108,8 @@ export function evaluateLiveTestSession(
       winRatePct: 0,
       maxDrawdownPct: 0,
       totalFees: 0,
+      liquidations: 0,
+      leverage,
       elapsedMs,
       candlesInWindow: 0,
       blockedByRegime: 0,
@@ -147,16 +154,18 @@ export function evaluateLiveTestSession(
     exitIndex: number,
     reason: ExitReason
   ) => {
+    const isLiquidation = reason === 'Liquidated';
     const exitNotional = pos.quantity * exitPrice;
     const exitFee = exitNotional * feeRate;
     const rawPnl =
       pos.side === 'long'
         ? (exitPrice - pos.entryPrice) * pos.quantity
         : (pos.entryPrice - exitPrice) * pos.quantity;
-    const netPnl = rawPnl - pos.entryFee - exitFee;
-    const pnlPct = pos.notional > 0 ? (netPnl / pos.notional) * 100 : 0;
+    const payout = isLiquidation ? 0 : Math.max(0, pos.margin + rawPnl - exitFee);
+    const netPnl = payout - pos.margin - pos.entryFee;
+    const pnlPct = isLiquidation ? -100 : pos.margin > 0 ? (netPnl / pos.margin) * 100 : 0;
 
-    cash += pos.notional + rawPnl - exitFee;
+    cash += payout;
     if (cash < 0) cash = 0;
 
     const computedSl = stopLossPct
@@ -181,7 +190,10 @@ export function evaluateLiveTestSession(
       exitPrice,
       stopLossPrice: computedSl,
       takeProfitPrice: computedTp,
+      liquidationPrice: pos.liquidationPrice,
       quantity: pos.quantity,
+      margin: pos.margin,
+      leverage: pos.leverage,
       notional: pos.notional,
       fee: pos.entryFee + exitFee,
       pnl: netPnl,
@@ -196,10 +208,11 @@ export function evaluateLiveTestSession(
   for (let i = evalStart; i < workingCandles.length; i++) {
     const c = workingCandles[i];
 
-    // 1. Manage existing open position
+    // 1. Manage existing open position (Liquidation / SL / Trailing / TP / Exit Signal)
     if (position !== null) {
       const pos: ActiveLivePos = position;
       let exitTriggered: { price: number; reason: ExitReason } | null = null;
+      const liqPrice = pos.liquidationPrice ?? null;
 
       if (pos.side === 'long') {
         if (c.high > pos.peakPrice) pos.peakPrice = c.high;
@@ -208,7 +221,9 @@ export function evaluateLiveTestSession(
         const tpPrice = takeProfitPct ? pos.entryPrice * (1 + takeProfitPct / 100) : null;
         const tsPrice = trailingStopPct ? pos.peakPrice * (1 - trailingStopPct / 100) : null;
 
-        if (slPrice !== null && c.low <= slPrice) {
+        if (liqPrice !== null && (slPrice === null || liqPrice >= slPrice) && c.low <= liqPrice) {
+          exitTriggered = { price: liqPrice, reason: 'Liquidated' };
+        } else if (slPrice !== null && c.low <= slPrice) {
           exitTriggered = { price: slPrice, reason: 'Stop Loss' };
         } else if (tsPrice !== null && c.low <= tsPrice && pos.peakPrice > pos.entryPrice) {
           exitTriggered = { price: tsPrice, reason: 'Trailing Stop' };
@@ -222,7 +237,9 @@ export function evaluateLiveTestSession(
         const tpPrice = takeProfitPct ? pos.entryPrice * (1 - takeProfitPct / 100) : null;
         const tsPrice = trailingStopPct ? pos.peakPrice * (1 + trailingStopPct / 100) : null;
 
-        if (slPrice !== null && c.high >= slPrice) {
+        if (liqPrice !== null && (slPrice === null || liqPrice <= slPrice) && c.high >= liqPrice) {
+          exitTriggered = { price: liqPrice, reason: 'Liquidated' };
+        } else if (slPrice !== null && c.high >= slPrice) {
           exitTriggered = { price: slPrice, reason: 'Stop Loss' };
         } else if (tsPrice !== null && c.high >= tsPrice && pos.peakPrice < pos.entryPrice) {
           exitTriggered = { price: tsPrice, reason: 'Trailing Stop' };
@@ -252,20 +269,28 @@ export function evaluateLiveTestSession(
           blockedByRegime += 1;
         } else {
           const allocation = cash * (Math.min(100, Math.max(1, positionSizePct)) / 100);
-          const notional = allocation / (1 + feeRate);
+          const margin = allocation / (1 + leverage * feeRate);
+          const notional = margin * leverage;
           const entryFee = notional * feeRate;
-          const quantity = notional / c.close;
+          const quantity = c.close > 0 ? notional / c.close : 0;
 
-          if (quantity > 0 && notional > 1) {
-            cash -= notional + entryFee;
+          if (quantity > 0 && margin > 1) {
+            cash -= margin + entryFee;
             position = {
               side: session.strategy.side,
               entryTime: Math.max(c.time, session.startedAt),
               entryIndex: i,
               entryPrice: c.close,
               quantity,
+              margin,
+              leverage,
               notional,
               entryFee,
+              liquidationPrice: computeIsolatedLiquidationPrice(
+                c.close,
+                session.strategy.side,
+                leverage
+              ),
               peakPrice: c.close,
             };
           }
@@ -273,7 +298,7 @@ export function evaluateLiveTestSession(
       }
     }
 
-    // 3. Mark-to-market equity point
+    // 3. Mark-to-market equity point (Isolated Margin)
     let equity = cash;
     if (position !== null) {
       const pos: ActiveLivePos = position;
@@ -281,7 +306,7 @@ export function evaluateLiveTestSession(
         pos.side === 'long'
           ? (c.close - pos.entryPrice) * pos.quantity
           : (pos.entryPrice - c.close) * pos.quantity;
-      equity = Math.max(0, cash + pos.notional + unrealized);
+      equity = cash + Math.max(0, pos.margin + unrealized);
     }
 
     if (equity > peakEquity) peakEquity = equity;
@@ -309,9 +334,10 @@ export function evaluateLiveTestSession(
       pos.side === 'long'
         ? (currentPrice - pos.entryPrice) * pos.quantity
         : (pos.entryPrice - currentPrice) * pos.quantity;
-    // Net unrealized accounts for entryFee already paid
-    unrealizedPnl = rawUnrealized - pos.entryFee;
-    const unrealizedPnlPct = pos.notional > 0 ? (unrealizedPnl / pos.notional) * 100 : 0;
+    // Net unrealized accounts for entryFee already paid, capped at isolated margin loss
+    const positionEquity = Math.max(0, pos.margin + rawUnrealized);
+    unrealizedPnl = positionEquity - pos.margin - pos.entryFee;
+    const unrealizedPnlPct = pos.margin > 0 ? (unrealizedPnl / pos.margin) * 100 : 0;
 
     const slPrice = stopLossPct
       ? pos.side === 'long'
@@ -336,11 +362,14 @@ export function evaluateLiveTestSession(
       entryPrice: pos.entryPrice,
       currentPrice,
       quantity: pos.quantity,
+      margin: pos.margin,
+      leverage: pos.leverage,
       notional: pos.notional,
       entryFee: pos.entryFee,
       stopLossPrice: slPrice,
       takeProfitPrice: tpPrice,
       trailingStopPrice: tsPrice,
+      liquidationPrice: pos.liquidationPrice,
       unrealizedPnl,
       unrealizedPnlPct,
     };
@@ -348,10 +377,10 @@ export function evaluateLiveTestSession(
 
   const totalEquity =
     position !== null
-      ? Math.max(
+      ? cash +
+        Math.max(
           0,
-          cash +
-            (position as ActiveLivePos).notional +
+          (position as ActiveLivePos).margin +
             ((position as ActiveLivePos).side === 'long'
               ? (currentPrice - (position as ActiveLivePos).entryPrice) *
                 (position as ActiveLivePos).quantity
@@ -365,6 +394,7 @@ export function evaluateLiveTestSession(
   const netProfitPct = initialCapital > 0 ? (netProfit / initialCapital) * 100 : 0;
   const winningTrades = closedTrades.filter((tr) => tr.pnl > 0).length;
   const losingTrades = closedTrades.filter((tr) => tr.pnl <= 0).length;
+  const liquidations = closedTrades.filter((tr) => tr.exitReason === 'Liquidated').length;
   const winRatePct = closedTrades.length > 0 ? (winningTrades / closedTrades.length) * 100 : 0;
   const totalFees =
     closedTrades.reduce((acc, tr) => acc + tr.fee, 0) + (openPosition ? openPosition.entryFee : 0);
@@ -397,8 +427,11 @@ export function evaluateLiveTestSession(
       exitPrice: currentPrice,
       stopLossPrice: openPosition.stopLossPrice,
       takeProfitPrice: openPosition.takeProfitPrice,
+      liquidationPrice: openPosition.liquidationPrice,
       isOpen: true,
       quantity: openPosition.quantity,
+      margin: openPosition.margin,
+      leverage: openPosition.leverage,
       notional: openPosition.notional,
       fee: openPosition.entryFee,
       pnl: openPosition.unrealizedPnl,
@@ -435,6 +468,8 @@ export function evaluateLiveTestSession(
     winRatePct,
     maxDrawdownPct,
     totalFees,
+    liquidations,
+    leverage,
     elapsedMs,
     candlesInWindow: Math.max(0, workingCandles.length - evalStart),
     blockedByRegime,

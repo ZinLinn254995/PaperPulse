@@ -30,7 +30,7 @@ import type {
 } from './types/trading';
 import { buildAiStrategyPrompt, getPresetSavedStrategies } from './lib/strategyPrompt';
 import { parseAndValidateStrategy } from './lib/strategyParser';
-import { runBacktest } from './lib/backtestEngine';
+import { LEVERAGE_PRESETS, normalizeLeverage, runBacktest } from './lib/backtestEngine';
 import { buildBacktestReportForAi } from './lib/backtestReport';
 import {
   DEFAULT_SYMBOLS,
@@ -76,6 +76,12 @@ const SYMBOL_OPTIONS = DEFAULT_SYMBOLS.map((s) => ({
   value: s.symbol,
   label: `${s.base}/${s.quote}`,
   hint: s.name,
+}));
+
+const LEVERAGE_OPTIONS = LEVERAGE_PRESETS.map((lv) => ({
+  value: lv,
+  label: `${lv}x`,
+  hint: lv === 1 ? 'Spot' : 'Isolated',
 }));
 
 const STORAGE_KEYS = {
@@ -154,6 +160,7 @@ export default function App() {
   const [initialCapital, setInitialCapital] = useState<number>(100);
   const [feePct, setFeePct] = useState<number>(0.1);
   const [slippagePct, setSlippagePct] = useState<number>(0.05);
+  const [leverage, setLeverage] = useState<number>(1);
   const [tradeFilter, setTradeFilter] = useState<'all' | 'win' | 'loss'>('all');
   const [resultTab, setResultTab] = useState<'trades' | 'equity' | 'regime' | 'multicoin' | 'rules'>('trades');
 
@@ -314,9 +321,10 @@ export default function App() {
         initialCapital,
         feePct,
         slippagePct,
+        leverage,
         precomputedRegimes: regimeSnapshot.regimes,
       }),
-    [candles, activeStrategy, initialCapital, feePct, slippagePct, regimeSnapshot.regimes]
+    [candles, activeStrategy, initialCapital, feePct, slippagePct, leverage, regimeSnapshot.regimes]
   );
 
   // Unfiltered baseline (reused when activeStrategy has no Regime Guard)
@@ -330,6 +338,7 @@ export default function App() {
       initialCapital,
       feePct,
       slippagePct,
+      leverage,
       precomputedRegimes: regimeSnapshot.regimes,
     });
   }, [
@@ -340,6 +349,7 @@ export default function App() {
     initialCapital,
     feePct,
     slippagePct,
+    leverage,
     regimeSnapshot.regimes,
   ]);
 
@@ -487,6 +497,7 @@ export default function App() {
             initialCapital,
             feePct,
             slippagePct,
+            leverage,
           })
         );
       } else if (stressCache.errorsBySymbol[coin.symbol]) {
@@ -514,6 +525,7 @@ export default function App() {
     initialCapital,
     feePct,
     slippagePct,
+    leverage,
     timeframe,
     candleLimit,
   ]);
@@ -527,11 +539,22 @@ export default function App() {
         candles,
         feePct,
         slippagePct,
+        leverage,
         result,
         multiCoinSummary,
         lang: 'my',
       }),
-    [activeStrategy, symbol, timeframe, candles, feePct, slippagePct, result, multiCoinSummary]
+    [
+      activeStrategy,
+      symbol,
+      timeframe,
+      candles,
+      feePct,
+      slippagePct,
+      leverage,
+      result,
+      multiCoinSummary,
+    ]
   );
 
   const filteredTrades = useMemo(() => {
@@ -651,6 +674,18 @@ export default function App() {
     });
   };
 
+  const handleLeverageChange = (nextLev: number) => {
+    const normalized = normalizeLeverage(nextLev);
+    setLeverage((prev) => {
+      if (prev === 1 && normalized > 1 && feePct === 0.1) {
+        setFeePct(0.05);
+      } else if (prev > 1 && normalized === 1 && feePct === 0.05) {
+        setFeePct(0.1);
+      }
+      return normalized;
+    });
+  };
+
   const handleOpenLiveSessionInBacktest = (session: LiveTestSession) => {
     const nextStrategy: StrategyConfig = {
       ...session.strategy,
@@ -664,6 +699,7 @@ export default function App() {
     setTimeframe(session.timeframe);
     setInitialCapital(session.initialCapital);
     setFeePct(session.feePct);
+    setLeverage(normalizeLeverage(session.leverage));
     setView('backtest');
   };
 
@@ -1137,9 +1173,24 @@ export default function App() {
                   />
                 </div>
 
-                {/* Inline Simulation Parameters (Capital | Fee | Slip) + Refresh */}
-                <div className="flex items-center gap-1.5 sm:gap-2 w-full xl:w-auto shrink-0">
-                  <div className="grid grid-cols-3 xl:inline-flex flex-1 xl:flex-initial items-center h-9 lg:h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] overflow-hidden focus-within:border-blue-500 divide-x divide-slate-200 dark:divide-slate-700/80 xl:divide-x-0">
+                {/* Inline Simulation Parameters (Leverage + Capital | Fee | Slip + Refresh) */}
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 w-full xl:w-auto shrink-0">
+                  <CustomSelect
+                    value={leverage}
+                    options={LEVERAGE_OPTIONS}
+                    onChange={handleLeverageChange}
+                    ariaLabel="Leverage"
+                    mono
+                    minMenuWidth={136}
+                    className="order-2 sm:order-1 flex-1 sm:flex-initial shrink-0"
+                    triggerClassName={`h-9 lg:h-8 w-full sm:w-auto px-2.5 sm:px-2 gap-1.5 text-xs font-semibold ${
+                      leverage > 1
+                        ? 'border-amber-500/50 bg-amber-500/5 text-amber-600 dark:text-amber-400'
+                        : ''
+                    }`}
+                  />
+
+                  <div className="order-1 sm:order-2 grid grid-cols-3 xl:inline-flex w-full sm:w-auto sm:flex-1 xl:flex-initial items-center h-9 lg:h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] overflow-hidden focus-within:border-blue-500 divide-x divide-slate-200 dark:divide-slate-700/80 xl:divide-x-0">
                     <label
                       className="flex xl:inline-flex items-center justify-between xl:justify-start gap-1 h-full px-1.5 sm:px-2.5 text-xs cursor-text min-w-0"
                       title="Initial simulation capital ($)"
@@ -1184,7 +1235,7 @@ export default function App() {
 
                     <label
                       className="flex xl:inline-flex items-center justify-between xl:justify-start gap-1 h-full px-1.5 sm:px-2.5 text-xs cursor-text min-w-0"
-                      title="Trading fee per side (%)"
+                      title="Trading fee per side on position notional (%)"
                     >
                       <span className="text-[11px] font-medium text-slate-500 select-none shrink-0">
                         Fee
@@ -1268,12 +1319,12 @@ export default function App() {
                     type="button"
                     onClick={loadHistory}
                     disabled={loading}
-                    className="inline-flex items-center justify-center gap-1.5 h-9 lg:h-8 w-9 sm:w-auto sm:px-2.5 xl:w-8 xl:px-0 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] xl:bg-transparent text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="order-3 inline-flex items-center justify-center gap-1.5 h-9 lg:h-8 px-3 sm:px-2.5 xl:w-8 xl:px-0 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] xl:bg-transparent text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     title="Refresh market candles"
                     aria-label="Refresh market candles"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
-                    <span className="hidden sm:inline xl:hidden">Refresh</span>
+                    <span className="xl:hidden">Refresh</span>
                   </button>
                 </div>
               </div>
@@ -1322,6 +1373,12 @@ export default function App() {
                   </div>
                   <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
                     {m.winningTrades}W / {m.losingTrades}L · {m.totalTrades} trades
+                    {(m.liquidations ?? 0) > 0 && (
+                      <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                        {' '}
+                        · {m.liquidations} Liq
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -1342,6 +1399,12 @@ export default function App() {
                   </div>
                   <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
                     Equity {formatUsd(m.finalEquity)}
+                    {leverage > 1 && (
+                      <span className="text-amber-600 dark:text-amber-400 font-medium">
+                        {' '}
+                        · {leverage}x Iso
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1567,8 +1630,13 @@ export default function App() {
                             <th className="text-right font-medium px-4 py-2 whitespace-nowrap">
                               Exit
                             </th>
+                            {leverage > 1 && (
+                              <th className="text-right font-medium px-4 py-2 whitespace-nowrap hidden md:table-cell">
+                                Liq Price
+                              </th>
+                            )}
                             <th className="text-right font-medium px-4 py-2 whitespace-nowrap">
-                              PnL
+                              {leverage > 1 ? 'PnL (ROI)' : 'PnL'}
                             </th>
                             <th className="text-left font-medium px-4 py-2 whitespace-nowrap">
                               Reason
@@ -1593,6 +1661,13 @@ export default function App() {
                               <td className="px-4 py-2 text-right text-slate-900 dark:text-slate-100 whitespace-nowrap">
                                 {formatPrice(tr.exitPrice)}
                               </td>
+                              {leverage > 1 && (
+                                <td className="px-4 py-2 text-right text-amber-600/90 dark:text-amber-400/90 whitespace-nowrap hidden md:table-cell">
+                                  {tr.liquidationPrice !== undefined
+                                    ? formatPrice(tr.liquidationPrice)
+                                    : '—'}
+                                </td>
+                              )}
                               <td
                                 className={`px-4 py-2 text-right font-medium whitespace-nowrap ${
                                   tr.pnl >= 0
@@ -1603,7 +1678,13 @@ export default function App() {
                                 {formatUsd(tr.pnl, true)}{' '}
                                 <span className="opacity-75">({formatPct(tr.pnlPct)})</span>
                               </td>
-                              <td className="px-4 py-2 text-left font-sans text-slate-500 whitespace-nowrap">
+                              <td
+                                className={`px-4 py-2 text-left font-sans whitespace-nowrap ${
+                                  tr.exitReason === 'Liquidated'
+                                    ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                                    : 'text-slate-500'
+                                }`}
+                              >
                                 {tr.exitReason}
                               </td>
                             </tr>
@@ -1691,6 +1772,7 @@ export default function App() {
         defaultTimeframe={timeframe}
         defaultCapital={initialCapital}
         defaultFeePct={feePct}
+        defaultLeverage={leverage}
         onCreate={handleCreateLiveTest}
         lang={lang}
       />

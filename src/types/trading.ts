@@ -105,7 +105,14 @@ export interface SavedStrategy {
   isPreset?: boolean;
 }
 
-export type ExitReason = 'Signal' | 'Stop Loss' | 'Take Profit' | 'Trailing Stop' | 'End of Data' | 'Manual Close';
+export type ExitReason =
+  | 'Signal'
+  | 'Stop Loss'
+  | 'Take Profit'
+  | 'Trailing Stop'
+  | 'Liquidated'
+  | 'End of Data'
+  | 'Manual Close';
 
 export interface TradeRecord {
   id: string;
@@ -118,8 +125,11 @@ export interface TradeRecord {
   exitPrice: number;
   stopLossPrice?: number;
   takeProfitPrice?: number;
+  liquidationPrice?: number;
   isOpen?: boolean;
   quantity: number;
+  margin?: number;
+  leverage?: number;
   notional: number;
   fee: number;
   pnl: number;
@@ -149,6 +159,8 @@ export interface BacktestMetrics {
   avgLossPct: number;
   totalFees: number;
   blockedByRegime?: number;
+  leverage?: number;
+  liquidations?: number;
 }
 
 export interface BacktestResult {
@@ -209,6 +221,7 @@ export interface LiveTestSession {
   timeframe: Timeframe;
   initialCapital: number;
   feePct: number;
+  leverage?: number;
   startedAt: number;
   stoppedAt?: number;
   status: LiveTestStatus;
@@ -221,11 +234,14 @@ export interface LiveTestOpenPosition {
   entryPrice: number;
   currentPrice: number;
   quantity: number;
+  margin: number;
+  leverage: number;
   notional: number;
   entryFee: number;
   stopLossPrice?: number;
   takeProfitPrice?: number;
   trailingStopPrice?: number;
+  liquidationPrice?: number;
   unrealizedPnl: number;
   unrealizedPnlPct: number;
 }
@@ -253,6 +269,8 @@ export interface LiveTestEvaluation {
   winRatePct: number;
   maxDrawdownPct: number;
   totalFees: number;
+  liquidations: number;
+  leverage: number;
   elapsedMs: number;
   candlesInWindow: number;
   blockedByRegime: number;

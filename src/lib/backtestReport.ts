@@ -15,6 +15,7 @@ export interface BacktestReportParams {
   candles: Candle[];
   feePct: number;
   slippagePct?: number;
+  leverage?: number;
   result: BacktestResult;
   multiCoinSummary?: MultiCoinStressSummary | null;
   lang: AppLang;
@@ -27,6 +28,7 @@ export function buildBacktestReportForAi({
   candles,
   feePct,
   slippagePct = 0.05,
+  leverage = 1,
   result,
   multiCoinSummary,
   lang,
@@ -121,20 +123,24 @@ export function buildBacktestReportForAi({
           .join('\n')}`
       : '';
 
+  const effectiveLev = Math.max(1, Math.round(leverage || m.leverage || 1));
+  const modeLabel = effectiveLev > 1 ? `${effectiveLev}x Isolated Margin` : '1x (Spot / No Leverage)';
+  const liqCount = m.liquidations ?? 0;
+
   return `=== PAPERPULSE BACKTEST REPORT ===
 Strategy: ${strategy.name} (${strategy.side.toUpperCase()})
 Market: ${symbol} | Timeframe: ${timeframe} | Period: ${startStr} to ${endStr} (${candles.length} candles)
-Initial Capital: ${formatUsd(m.initialCapital)} | Fee: ${feePct}% | Slippage: ${slippagePct}% per side
+Initial Capital: ${formatUsd(m.initialCapital)} | Leverage: ${modeLabel} | Fee: ${feePct}% (notional) | Slippage: ${slippagePct}% per side
 
 --- PERFORMANCE SUMMARY ---
 Final Equity: ${formatUsd(m.finalEquity)}
 Net Profit: ${formatUsd(m.netProfit, true)} (${formatPct(m.netProfitPct)})
 Buy & Hold Benchmark: ${formatPct(m.buyAndHoldPct)} (Alpha: ${formatPct(m.netProfitPct - m.buyAndHoldPct)})
-Total Trades: ${m.totalTrades} (${m.winningTrades} Wins / ${m.losingTrades} Losses)
+Total Trades: ${m.totalTrades} (${m.winningTrades} Wins / ${m.losingTrades} Losses${effectiveLev > 1 ? ` / ${liqCount} Liquidated` : ''})
 Win Rate: ${m.winRatePct.toFixed(2)}%
 Profit Factor: ${m.profitFactor >= 99 ? 'Infinity' : m.profitFactor.toFixed(2)}
 Max Drawdown: -${m.maxDrawdownPct.toFixed(2)}%
-Average Win: +${m.avgWinPct.toFixed(2)}% | Average Loss: ${m.avgLossPct.toFixed(2)}%
+Average Win (ROI): +${m.avgWinPct.toFixed(2)}% | Average Loss (ROI): ${m.avgLossPct.toFixed(2)}%
 Total Fees Paid: ${formatUsd(m.totalFees)}
 Exit Breakdown: ${exitSummary}
 

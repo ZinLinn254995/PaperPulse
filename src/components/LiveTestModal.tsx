@@ -7,6 +7,7 @@ import type {
   StrategyConfig,
   Timeframe,
 } from '../types/trading';
+import { LEVERAGE_PRESETS, normalizeLeverage } from '../lib/backtestEngine';
 import { DEFAULT_SYMBOLS, TIMEFRAMES } from '../lib/marketApi';
 import { CustomSelect } from './CustomSelect';
 import { t } from '../lib/i18n';
@@ -26,6 +27,7 @@ interface LiveTestModalProps {
   defaultTimeframe: Timeframe;
   defaultCapital: number;
   defaultFeePct: number;
+  defaultLeverage?: number;
   onCreate: (session: LiveTestSession) => void;
   lang: AppLang;
 }
@@ -42,6 +44,7 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
   defaultTimeframe,
   defaultCapital,
   defaultFeePct,
+  defaultLeverage = 1,
   onCreate,
   lang,
 }) => {
@@ -59,6 +62,7 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
   const [timeframe, setTimeframe] = useState<Timeframe>(defaultTimeframe);
   const [capitalInput, setCapitalInput] = useState<string>(String(defaultCapital));
   const [feeInput, setFeeInput] = useState<string>(String(defaultFeePct));
+  const [leverage, setLeverage] = useState<number>(() => normalizeLeverage(defaultLeverage));
 
   useEffect(() => {
     if (!open) return;
@@ -67,7 +71,16 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
     setTimeframe(activeStrategy.timeframe || defaultTimeframe);
     setCapitalInput(String(defaultCapital));
     setFeeInput(String(defaultFeePct));
-  }, [open, activeStrategy, defaultSymbol, defaultTimeframe, defaultCapital, defaultFeePct]);
+    setLeverage(normalizeLeverage(defaultLeverage));
+  }, [
+    open,
+    activeStrategy,
+    defaultSymbol,
+    defaultTimeframe,
+    defaultCapital,
+    defaultFeePct,
+    defaultLeverage,
+  ]);
 
   useEffect(() => {
     if (!open) return;
@@ -95,6 +108,16 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
   const parsedCapital = Math.max(10, Number(capitalInput) || 100);
   const parsedFee = Math.max(0, Math.min(2, Number(feeInput) || 0));
 
+  const handleSelectLeverage = (nextLev: number) => {
+    const normalized = normalizeLeverage(nextLev);
+    if (leverage === 1 && normalized > 1 && Number(feeInput) === 0.1) {
+      setFeeInput('0.05');
+    } else if (leverage > 1 && normalized === 1 && Number(feeInput) === 0.05) {
+      setFeeInput('0.1');
+    }
+    setLeverage(normalized);
+  };
+
   const handleStart = () => {
     const session: LiveTestSession = {
       id: `live-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -103,6 +126,7 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
       timeframe,
       initialCapital: parsedCapital,
       feePct: parsedFee,
+      leverage,
       startedAt: Date.now(),
       status: 'running',
     };
@@ -262,6 +286,40 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
                   </button>
                 ))}
               </div>
+            </div>
+          </div>
+
+          {/* Leverage (Isolated Margin) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <label className="font-medium text-slate-500">Leverage</label>
+              <span
+                className={`text-[11px] font-mono ${
+                  leverage > 1
+                    ? 'text-amber-600 dark:text-amber-400 font-medium'
+                    : 'text-slate-400'
+                }`}
+              >
+                {leverage > 1 ? `${leverage}x Isolated · Liq active` : '1x · Spot / No leverage'}
+              </span>
+            </div>
+            <div className="grid grid-cols-7 gap-0.5 p-0.5 h-9 rounded-md bg-slate-100 dark:bg-[#0D131D] border border-slate-200 dark:border-slate-800">
+              {LEVERAGE_PRESETS.map((lv) => (
+                <button
+                  key={lv}
+                  type="button"
+                  onClick={() => handleSelectLeverage(lv)}
+                  className={`text-[11px] font-mono font-semibold rounded transition-colors cursor-pointer ${
+                    leverage === lv
+                      ? lv > 1
+                        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 shadow-xs'
+                        : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {lv}x
+                </button>
+              ))}
             </div>
           </div>
         </div>

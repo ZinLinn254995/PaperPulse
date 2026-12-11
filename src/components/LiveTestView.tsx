@@ -16,6 +16,7 @@ import type {
   LiveTestSession,
   Timeframe,
 } from '../types/trading';
+import { LEVERAGE_PRESETS, normalizeLeverage } from '../lib/backtestEngine';
 import {
   computeRequiredCandleLimit,
   evaluateLiveTestSession,
@@ -53,6 +54,12 @@ const TIMEFRAME_OPTIONS = TIMEFRAMES.map((tf) => ({
   label: tf,
 }));
 
+const LEVERAGE_OPTIONS = LEVERAGE_PRESETS.map((lv) => ({
+  value: lv,
+  label: `${lv}x`,
+  hint: lv === 1 ? 'Spot' : 'Isolated',
+}));
+
 interface LiveTestViewProps {
   lang: AppLang;
   isDark: boolean;
@@ -87,6 +94,7 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [editCap, setEditCap] = useState<string>('100');
   const [editFee, setEditFee] = useState<string>('0.1');
+  const [editLev, setEditLev] = useState<number>(1);
   const [editSymbol, setEditSymbol] = useState<string>('BTCUSDT');
   const [editTf, setEditTf] = useState<Timeframe>('15m');
   const settingsRef = useRef<HTMLDivElement>(null);
@@ -100,6 +108,7 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
     if (!selectedSession) return;
     setEditCap(String(selectedSession.initialCapital));
     setEditFee(String(selectedSession.feePct));
+    setEditLev(normalizeLeverage(selectedSession.leverage));
     setEditSymbol(selectedSession.symbol);
     setEditTf(selectedSession.timeframe);
     setSettingsOpen(false);
@@ -252,11 +261,12 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
 
   const handleSaveSettings = () => {
     if (!selectedSession) return;
-    const nextCap = Math.max(100, Number(editCap) || 1000);
+    const nextCap = Math.max(10, Number(editCap) || 100);
     const nextFee = Math.max(0, Math.min(2, Number(editFee) || 0));
     onUpdateSession(selectedSession.id, {
       initialCapital: nextCap,
       feePct: nextFee,
+      leverage: normalizeLeverage(editLev),
       symbol: editSymbol,
       timeframe: editTf,
     });
@@ -392,7 +402,13 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                 <span>
                   {s.initialCapital >= 1000
                     ? `$${(s.initialCapital / 1000).toFixed(s.initialCapital % 1000 === 0 ? 0 : 1)}k`
-                    : `$${s.initialCapital}`}{' '}
+                    : `$${s.initialCapital}`}
+                  {normalizeLeverage(s.leverage) > 1 && (
+                    <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                      {' '}
+                      · {normalizeLeverage(s.leverage)}x
+                    </span>
+                  )}{' '}
                   · {s.feePct}%
                 </span>
               </div>
@@ -483,13 +499,20 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
                   <span>
-                    {formatUsd(selectedSession.initialCapital)} · {selectedSession.feePct}%
+                    {formatUsd(selectedSession.initialCapital)}
+                    {selectedEval.leverage > 1 && (
+                      <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                        {' '}
+                        · {selectedEval.leverage}x
+                      </span>
+                    )}{' '}
+                    · {selectedSession.feePct}%
                   </span>
                 </button>
 
                 {settingsOpen && (
                   <div className="absolute right-0 mt-2 w-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2B] shadow-xl p-3.5 space-y-3 z-30">
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                       <div className="space-y-1">
                         <label className="block text-[11px] font-medium text-slate-500">
                           {t(lang, 'capital')} ($)
@@ -501,6 +524,21 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                           value={editCap}
                           onChange={(e) => setEditCap(e.target.value)}
                           className="w-full h-8 px-2 text-xs font-mono tabular-nums rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-slate-500">
+                          Lev
+                        </label>
+                        <CustomSelect
+                          value={editLev}
+                          options={LEVERAGE_OPTIONS}
+                          onChange={setEditLev}
+                          ariaLabel="Leverage"
+                          mono
+                          minMenuWidth={128}
+                          className="w-full"
+                          triggerClassName="w-full"
                         />
                       </div>
                       <div className="space-y-1">
@@ -650,8 +688,14 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                 {selectedEval.winRatePct.toFixed(1)}%
               </div>
               <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
-                {selectedEval.winningTrades}W / {selectedEval.losingTrades}L · Realized{' '}
-                {formatUsd(selectedEval.realizedPnl, true)}
+                {selectedEval.winningTrades}W / {selectedEval.losingTrades}L
+                {selectedEval.liquidations > 0 && (
+                  <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                    {' '}
+                    · {selectedEval.liquidations} Liq
+                  </span>
+                )}{' '}
+                · Realized {formatUsd(selectedEval.realizedPnl, true)}
               </div>
             </div>
 
@@ -662,6 +706,12 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
               </div>
               <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
                 Fee {formatUsd(selectedEval.totalFees)} ({selectedSession.feePct}%)
+                {selectedEval.leverage > 1 && (
+                  <span className="text-amber-600 dark:text-amber-400 font-medium">
+                    {' '}
+                    · {selectedEval.leverage}x Iso
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -672,6 +722,9 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="font-semibold text-blue-600 dark:text-blue-400">
                   OPEN {selectedEval.openPosition.side.toUpperCase()}
+                  {selectedEval.openPosition.leverage > 1
+                    ? ` ${selectedEval.openPosition.leverage}x`
+                    : ''}
                 </span>
                 <span className="text-slate-500">
                   {formatTimestamp(selectedEval.openPosition.entryTime)}
@@ -690,6 +743,11 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                 {selectedEval.openPosition.takeProfitPrice !== undefined && (
                   <span className="text-emerald-500">
                     TP {formatPrice(selectedEval.openPosition.takeProfitPrice)}
+                  </span>
+                )}
+                {selectedEval.openPosition.liquidationPrice !== undefined && (
+                  <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                    Liq {formatPrice(selectedEval.openPosition.liquidationPrice)}
                   </span>
                 )}
                 <span className="text-slate-500">
@@ -830,7 +888,14 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                         <th className="text-right font-medium px-4 py-2 whitespace-nowrap">
                           Exit / Live
                         </th>
-                        <th className="text-right font-medium px-4 py-2 whitespace-nowrap">PnL</th>
+                        {selectedEval.leverage > 1 && (
+                          <th className="text-right font-medium px-4 py-2 whitespace-nowrap hidden md:table-cell">
+                            Liq Price
+                          </th>
+                        )}
+                        <th className="text-right font-medium px-4 py-2 whitespace-nowrap">
+                          {selectedEval.leverage > 1 ? 'PnL (ROI)' : 'PnL'}
+                        </th>
                         <th className="text-left font-medium px-4 py-2 whitespace-nowrap">Status</th>
                       </tr>
                     </thead>
@@ -852,6 +917,13 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                             <td className="px-4 py-2 text-right text-slate-900 dark:text-slate-100 whitespace-nowrap">
                               {formatPrice(selectedEval.openPosition.currentPrice)}
                             </td>
+                            {selectedEval.leverage > 1 && (
+                              <td className="px-4 py-2 text-right text-amber-600 dark:text-amber-400 whitespace-nowrap hidden md:table-cell">
+                                {selectedEval.openPosition.liquidationPrice !== undefined
+                                  ? formatPrice(selectedEval.openPosition.liquidationPrice)
+                                  : '—'}
+                              </td>
+                            )}
                             <td
                               className={`px-4 py-2 text-right font-semibold whitespace-nowrap ${
                                 selectedEval.openPosition.unrealizedPnl >= 0
@@ -887,6 +959,13 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                           <td className="px-4 py-2 text-right text-slate-900 dark:text-slate-100 whitespace-nowrap">
                             {formatPrice(tr.exitPrice)}
                           </td>
+                          {selectedEval.leverage > 1 && (
+                            <td className="px-4 py-2 text-right text-amber-600/90 dark:text-amber-400/90 whitespace-nowrap hidden md:table-cell">
+                              {tr.liquidationPrice !== undefined
+                                ? formatPrice(tr.liquidationPrice)
+                                : '—'}
+                            </td>
+                          )}
                           <td
                             className={`px-4 py-2 text-right font-medium whitespace-nowrap ${
                               tr.pnl >= 0
@@ -897,7 +976,13 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                             {formatUsd(tr.pnl, true)}{' '}
                             <span className="opacity-75">({formatPct(tr.pnlPct)})</span>
                           </td>
-                          <td className="px-4 py-2 text-left font-sans text-slate-500 whitespace-nowrap">
+                          <td
+                            className={`px-4 py-2 text-left font-sans whitespace-nowrap ${
+                              tr.exitReason === 'Liquidated'
+                                ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                                : 'text-slate-500'
+                            }`}
+                          >
                             {tr.exitReason}
                           </td>
                         </tr>

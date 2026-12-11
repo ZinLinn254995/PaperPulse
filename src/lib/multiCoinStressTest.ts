@@ -58,6 +58,7 @@ export function evaluateCoinForStrategy(
     initialCapital: number;
     feePct: number;
     slippagePct: number;
+    leverage?: number;
   }
 ): MultiCoinRowResult {
   if (candles.length < 40) {
@@ -89,6 +90,7 @@ export function evaluateCoinForStrategy(
     initialCapital: options.initialCapital,
     feePct: options.feePct,
     slippagePct: options.slippagePct,
+    leverage: options.leverage,
     precomputedSeries,
     precomputedRegimes,
   });
@@ -98,6 +100,7 @@ export function evaluateCoinForStrategy(
     initialCapital: options.initialCapital,
     feePct: options.feePct,
     slippagePct: options.slippagePct,
+    leverage: options.leverage,
     startIndex: splitIndex,
     precomputedSeries,
     precomputedRegimes,

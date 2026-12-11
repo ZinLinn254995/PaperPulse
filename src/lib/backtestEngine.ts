@@ -15,10 +15,32 @@ import {
 } from './indicators';
 import { detectMarketRegimes, normalizeAllowedRegimes } from './marketRegime';
 
+export const LEVERAGE_PRESETS = [1, 2, 3, 5, 10, 20, 50] as const;
+
+// Standard tier-1 isolated perpetual futures maintenance margin rate (0.5%)
+const ISOLATED_MAINTENANCE_MARGIN_RATE = 0.005;
+
+export function normalizeLeverage(raw?: number): number {
+  if (raw === undefined || !Number.isFinite(raw)) return 1;
+  return Math.max(1, Math.min(100, Math.round(raw)));
+}
+
+export function computeIsolatedLiquidationPrice(
+  entryPrice: number,
+  side: 'long' | 'short',
+  leverage: number
+): number | undefined {
+  if (leverage <= 1 || !Number.isFinite(entryPrice) || entryPrice <= 0) return undefined;
+  const mmr = Math.min(ISOLATED_MAINTENANCE_MARGIN_RATE, (1 / leverage) * 0.5);
+  const liqDistance = Math.max(0.002, 1 / leverage - mmr);
+  return side === 'long' ? entryPrice * (1 - liqDistance) : entryPrice * (1 + liqDistance);
+}
+
 export interface BacktestOptions {
   initialCapital: number;
-  feePct: number; // e.g., 0.1 means 0.1% per side
+  feePct: number; // e.g., 0.1 means 0.1% per side on position notional
   slippagePct?: number; // e.g., 0.05 means 0.05% adverse fill per side
+  leverage?: number; // 1 = Spot/1x, >1 = Isolated Margin Futures
   startIndex?: number; // optional bar index to start trading after indicator warmup
   endIndex?: number; // optional inclusive final bar index (for Train split)
   precomputedSeries?: IndicatorSeriesMap; // reuse strictly causal indicator series across splits
@@ -31,8 +53,11 @@ interface ActiveSimPosition {
   entryIndex: number;
   entryPrice: number;
   quantity: number;
+  margin: number;
+  leverage: number;
   notional: number;
   entryFee: number;
+  liquidationPrice?: number;
   peakPrice: number;
 }
 
@@ -44,6 +69,7 @@ export function runBacktest(
   const initialCapital = Math.max(10, options.initialCapital);
   const feeRate = Math.max(0, options.feePct) / 100;
   const slipRate = Math.max(0, options.slippagePct ?? 0) / 100;
+  const leverage = normalizeLeverage(options.leverage);
   const indicatorSeries =
     options.precomputedSeries ?? computeStrategyIndicators(candles, strategy.indicators);
   const loopStart = Math.max(1, options.startIndex ?? 1);
@@ -70,6 +96,8 @@ export function runBacktest(
         avgLossPct: 0,
         totalFees: 0,
         blockedByRegime: 0,
+        leverage,
+        liquidations: 0,
       },
     };
   }
@@ -100,8 +128,10 @@ export function runBacktest(
     exitIndex: number,
     reason: ExitReason
   ) => {
-    const exitPrice =
-      pos.side === 'long'
+    const isLiquidation = reason === 'Liquidated';
+    const exitPrice = isLiquidation
+      ? rawExitPrice
+      : pos.side === 'long'
         ? rawExitPrice * (1 - slipRate)
         : rawExitPrice * (1 + slipRate);
     const exitNotional = pos.quantity * exitPrice;
@@ -110,11 +140,13 @@ export function runBacktest(
       pos.side === 'long'
         ? (exitPrice - pos.entryPrice) * pos.quantity
         : (pos.entryPrice - exitPrice) * pos.quantity;
-    const netPnl = rawPnl - pos.entryFee - exitFee;
-    const pnlPct = pos.notional > 0 ? (netPnl / pos.notional) * 100 : 0;
 
-    // Return original margin + net PnL (entryFee already deducted on entry, so add rawPnl - exitFee)
-    cash += pos.notional + rawPnl - exitFee;
+    // Isolated margin: payout back to cash cannot go negative (loss is capped to allocated margin + entry fee)
+    const payout = isLiquidation ? 0 : Math.max(0, pos.margin + rawPnl - exitFee);
+    const netPnl = payout - pos.margin - pos.entryFee;
+    const pnlPct = isLiquidation ? -100 : pos.margin > 0 ? (netPnl / pos.margin) * 100 : 0;
+
+    cash += payout;
     if (cash < 0) cash = 0;
 
     const computedSl = stopLossPct
@@ -139,7 +171,10 @@ export function runBacktest(
       exitPrice,
       stopLossPrice: computedSl,
       takeProfitPrice: computedTp,
+      liquidationPrice: pos.liquidationPrice,
       quantity: pos.quantity,
+      margin: pos.margin,
+      leverage: pos.leverage,
       notional: pos.notional,
       fee: pos.entryFee + exitFee,
       pnl: netPnl,
@@ -154,10 +189,11 @@ export function runBacktest(
   for (let i = loopStart; i <= loopEnd; i++) {
     const c = candles[i];
 
-    // 1. Manage existing position (Stop Loss / Take Profit / Trailing Stop / Exit Signal)
+    // 1. Manage existing position (Liquidation / Stop Loss / Trailing Stop / Take Profit / Exit Signal)
     if (position !== null) {
       const pos: ActiveSimPosition = position;
       let exitTriggered: { price: number; reason: ExitReason } | null = null;
+      const liqPrice = pos.liquidationPrice ?? null;
 
       if (pos.side === 'long') {
         if (c.high > pos.peakPrice) pos.peakPrice = c.high;
@@ -166,8 +202,10 @@ export function runBacktest(
         const tpPrice = takeProfitPct ? pos.entryPrice * (1 + takeProfitPct / 100) : null;
         const tsPrice = trailingStopPct ? pos.peakPrice * (1 - trailingStopPct / 100) : null;
 
-        // Conservative intrabar ordering: Stop Loss checked before Take Profit
-        if (slPrice !== null && c.low <= slPrice) {
+        // Conservative intrabar ordering: whichever downside trigger is hit first (Liquidation vs Stop Loss)
+        if (liqPrice !== null && (slPrice === null || liqPrice >= slPrice) && c.low <= liqPrice) {
+          exitTriggered = { price: liqPrice, reason: 'Liquidated' };
+        } else if (slPrice !== null && c.low <= slPrice) {
           exitTriggered = { price: slPrice, reason: 'Stop Loss' };
         } else if (tsPrice !== null && c.low <= tsPrice && pos.peakPrice > pos.entryPrice) {
           exitTriggered = { price: tsPrice, reason: 'Trailing Stop' };
@@ -182,7 +220,9 @@ export function runBacktest(
         const tpPrice = takeProfitPct ? pos.entryPrice * (1 - takeProfitPct / 100) : null;
         const tsPrice = trailingStopPct ? pos.peakPrice * (1 + trailingStopPct / 100) : null;
 
-        if (slPrice !== null && c.high >= slPrice) {
+        if (liqPrice !== null && (slPrice === null || liqPrice <= slPrice) && c.high >= liqPrice) {
+          exitTriggered = { price: liqPrice, reason: 'Liquidated' };
+        } else if (slPrice !== null && c.high >= slPrice) {
           exitTriggered = { price: slPrice, reason: 'Stop Loss' };
         } else if (tsPrice !== null && c.high >= tsPrice && pos.peakPrice < pos.entryPrice) {
           exitTriggered = { price: tsPrice, reason: 'Trailing Stop' };
@@ -214,20 +254,29 @@ export function runBacktest(
           const entryFillPrice =
             strategy.side === 'long' ? c.close * (1 + slipRate) : c.close * (1 - slipRate);
           const allocation = cash * (Math.min(100, Math.max(1, positionSizePct)) / 100);
-          const notional = allocation / (1 + feeRate);
+          // margin + (margin * leverage * feeRate) = allocation
+          const margin = allocation / (1 + leverage * feeRate);
+          const notional = margin * leverage;
           const entryFee = notional * feeRate;
           const quantity = entryFillPrice > 0 ? notional / entryFillPrice : 0;
 
-          if (quantity > 0 && notional > 1) {
-            cash -= notional + entryFee;
+          if (quantity > 0 && margin > 1) {
+            cash -= margin + entryFee;
             position = {
               side: strategy.side,
               entryTime: c.time,
               entryIndex: i,
               entryPrice: entryFillPrice,
               quantity,
+              margin,
+              leverage,
               notional,
               entryFee,
+              liquidationPrice: computeIsolatedLiquidationPrice(
+                entryFillPrice,
+                strategy.side,
+                leverage
+              ),
               peakPrice: entryFillPrice,
             };
           }
@@ -235,7 +284,7 @@ export function runBacktest(
       }
     }
 
-    // 3. Mark-to-market equity point
+    // 3. Mark-to-market equity point (Isolated Margin)
     let equity = cash;
     if (position !== null) {
       const pos: ActiveSimPosition = position;
@@ -243,7 +292,7 @@ export function runBacktest(
         pos.side === 'long'
           ? (c.close - pos.entryPrice) * pos.quantity
           : (pos.entryPrice - c.close) * pos.quantity;
-      equity = Math.max(0, cash + pos.notional + unrealized);
+      equity = cash + Math.max(0, pos.margin + unrealized);
     }
 
     if (equity > peakEquity) peakEquity = equity;
@@ -279,6 +328,7 @@ export function runBacktest(
 
   const winningTrades = trades.filter((t) => t.pnl > 0);
   const losingTrades = trades.filter((t) => t.pnl <= 0);
+  const liquidations = trades.filter((t) => t.exitReason === 'Liquidated').length;
   const grossProfit = winningTrades.reduce((acc, t) => acc + t.pnl, 0);
   const grossLoss = Math.abs(losingTrades.reduce((acc, t) => acc + t.pnl, 0));
   const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? 99 : 0;
@@ -309,6 +359,8 @@ export function runBacktest(
     avgLossPct,
     totalFees,
     blockedByRegime,
+    leverage,
+    liquidations,
   };
 
   return {
