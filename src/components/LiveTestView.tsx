@@ -94,6 +94,7 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [editCap, setEditCap] = useState<string>('100');
   const [editFee, setEditFee] = useState<string>('0.1');
+  const [editSlip, setEditSlip] = useState<string>('0.05');
   const [editLev, setEditLev] = useState<number>(1);
   const [editSymbol, setEditSymbol] = useState<string>('BTCUSDT');
   const [editTf, setEditTf] = useState<Timeframe>('15m');
@@ -108,6 +109,7 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
     if (!selectedSession) return;
     setEditCap(String(selectedSession.initialCapital));
     setEditFee(String(selectedSession.feePct));
+    setEditSlip(String(selectedSession.slippagePct ?? 0.05));
     setEditLev(normalizeLeverage(selectedSession.leverage));
     setEditSymbol(selectedSession.symbol);
     setEditTf(selectedSession.timeframe);
@@ -263,9 +265,11 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
     if (!selectedSession) return;
     const nextCap = Math.max(10, Number(editCap) || 100);
     const nextFee = Math.max(0, Math.min(2, Number(editFee) || 0));
+    const nextSlip = Math.max(0, Math.min(1, Number(editSlip) || 0));
     onUpdateSession(selectedSession.id, {
       initialCapital: nextCap,
       feePct: nextFee,
+      slippagePct: nextSlip,
       leverage: normalizeLeverage(editLev),
       symbol: editSymbol,
       timeframe: editTf,
@@ -512,7 +516,7 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
 
                 {settingsOpen && (
                   <div className="absolute right-0 mt-2 w-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2B] shadow-xl p-3.5 space-y-3 z-30">
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
                         <label className="block text-[11px] font-medium text-slate-500">
                           {t(lang, 'capital')} ($)
@@ -537,10 +541,14 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                           ariaLabel="Leverage"
                           mono
                           minMenuWidth={128}
+                          align="right"
                           className="w-full"
                           triggerClassName="w-full"
                         />
                       </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
                         <label className="block text-[11px] font-medium text-slate-500">
                           {t(lang, 'fee')}
@@ -552,6 +560,20 @@ export const LiveTestView: React.FC<LiveTestViewProps> = ({
                           step={0.01}
                           value={editFee}
                           onChange={(e) => setEditFee(e.target.value)}
+                          className="w-full h-8 px-2 text-xs font-mono tabular-nums rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-slate-500">
+                          Slip (%)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          value={editSlip}
+                          onChange={(e) => setEditSlip(e.target.value)}
                           className="w-full h-8 px-2 text-xs font-mono tabular-nums rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
                         />
                       </div>

@@ -84,12 +84,31 @@ const LEVERAGE_OPTIONS = LEVERAGE_PRESETS.map((lv) => ({
   hint: lv === 1 ? 'Spot' : 'Isolated',
 }));
 
+const VALID_SYMBOL_SET = new Set(DEFAULT_SYMBOLS.map((s) => s.symbol));
+const VALID_TIMEFRAME_SET = new Set<Timeframe>(TIMEFRAMES);
+
 const STORAGE_KEYS = {
   SAVED_STRATEGIES: 'paperpulse_saved_strategies_v1',
   ACTIVE_STRATEGY: 'paperpulse_active_strategy_v1',
   LIVE_TESTS: 'paperpulse_live_tests_v1',
   THEME: 'paperpulse_theme_v1',
 };
+
+function safeStorageGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private-mode security errors
+  }
+}
 
 async function copyTextSafe(text: string): Promise<void> {
   try {
@@ -112,7 +131,7 @@ export default function App() {
   const lang: AppLang = 'en';
 
   const [isDark, setIsDark] = useState<boolean>(() => {
-    const stored = localStorage.getItem(STORAGE_KEYS.THEME);
+    const stored = safeStorageGet(STORAGE_KEYS.THEME);
     return stored ? stored === 'dark' : true;
   });
 
@@ -154,8 +173,16 @@ export default function App() {
   );
 
   // Market & Backtest controls
-  const [symbol, setSymbol] = useState<string>(activeStrategy.symbol || 'BTCUSDT');
-  const [timeframe, setTimeframe] = useState<Timeframe>(activeStrategy.timeframe || '15m');
+  const [symbol, setSymbol] = useState<string>(() =>
+    activeStrategy.symbol && VALID_SYMBOL_SET.has(activeStrategy.symbol)
+      ? activeStrategy.symbol
+      : 'BTCUSDT'
+  );
+  const [timeframe, setTimeframe] = useState<Timeframe>(() =>
+    activeStrategy.timeframe && VALID_TIMEFRAME_SET.has(activeStrategy.timeframe)
+      ? activeStrategy.timeframe
+      : '15m'
+  );
   const [candleLimit, setCandleLimit] = useState<number>(1000);
   const [initialCapital, setInitialCapital] = useState<number>(100);
   const [feePct, setFeePct] = useState<number>(0.1);
@@ -239,7 +266,7 @@ export default function App() {
     const root = document.documentElement;
     if (isDark) root.classList.add('dark');
     else root.classList.remove('dark');
-    localStorage.setItem(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
+    safeStorageSet(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {
       themeMeta.setAttribute('content', isDark ? '#0B111A' : '#FFFFFF');
@@ -247,15 +274,15 @@ export default function App() {
   }, [isDark]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SAVED_STRATEGIES, JSON.stringify(savedStrategies));
+    safeStorageSet(STORAGE_KEYS.SAVED_STRATEGIES, JSON.stringify(savedStrategies));
   }, [savedStrategies]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.ACTIVE_STRATEGY, JSON.stringify(activeStrategy));
+    safeStorageSet(STORAGE_KEYS.ACTIVE_STRATEGY, JSON.stringify(activeStrategy));
   }, [activeStrategy]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.LIVE_TESTS, JSON.stringify(liveTests));
+    safeStorageSet(STORAGE_KEYS.LIVE_TESTS, JSON.stringify(liveTests));
   }, [liveTests]);
 
   // Fetch historical candles for Backtest view with cancellation & stale-response protection
@@ -699,6 +726,7 @@ export default function App() {
     setTimeframe(session.timeframe);
     setInitialCapital(session.initialCapital);
     setFeePct(session.feePct);
+    setSlippagePct(session.slippagePct ?? 0.05);
     setLeverage(normalizeLeverage(session.leverage));
     setView('backtest');
   };
@@ -1772,6 +1800,7 @@ export default function App() {
         defaultTimeframe={timeframe}
         defaultCapital={initialCapital}
         defaultFeePct={feePct}
+        defaultSlippagePct={slippagePct}
         defaultLeverage={leverage}
         onCreate={handleCreateLiveTest}
         lang={lang}

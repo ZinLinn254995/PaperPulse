@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import type { EquityPoint } from '../types/trading';
 import { formatPct, formatTimestamp, formatUsd } from '../lib/marketApi';
 
@@ -14,6 +14,7 @@ export const EquityChart: React.FC<EquityChartProps> = ({
   height = 180,
 }) => {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const gradId = useId();
 
   const viewBoxW = 720;
   const viewBoxH = height;
@@ -73,16 +74,18 @@ export const EquityChart: React.FC<EquityChartProps> = ({
     );
   }
 
-  const activePoint = hoverIdx !== null ? points[hoverIdx] : points[points.length - 1];
+  const safeHoverIdx =
+    hoverIdx !== null && hoverIdx >= 0 && hoverIdx < points.length ? hoverIdx : null;
+  const activePoint = safeHoverIdx !== null ? points[safeHoverIdx] : points[points.length - 1];
   const retPct = initialCapital > 0 ? ((activePoint.equity - initialCapital) / initialCapital) * 100 : 0;
   const strokeColor = isPositive ? '#10B981' : '#EF4444';
 
   const chartW = viewBoxW - padL - padR;
   const chartH = viewBoxH - padT - padB;
   const activeX =
-    hoverIdx !== null ? padL + (hoverIdx / (points.length - 1)) * chartW : null;
+    safeHoverIdx !== null ? padL + (safeHoverIdx / (points.length - 1)) * chartW : null;
   const activeY =
-    hoverIdx !== null
+    safeHoverIdx !== null
       ? padT + ((maxEq - activePoint.equity) / (maxEq - minEq || 1)) * chartH
       : null;
 
@@ -107,12 +110,13 @@ export const EquityChart: React.FC<EquityChartProps> = ({
         onMouseLeave={() => setHoverIdx(null)}
         onMouseMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
+          if (rect.width <= 0) return;
           const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
           setHoverIdx(Math.round(ratio * (points.length - 1)));
         }}
       >
         <defs>
-          <linearGradient id="eqFill" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={strokeColor} stopOpacity="0.24" />
             <stop offset="100%" stopColor={strokeColor} stopOpacity="0.01" />
           </linearGradient>
@@ -130,7 +134,7 @@ export const EquityChart: React.FC<EquityChartProps> = ({
           strokeDasharray="4 4"
         />
 
-        <path d={areaD} fill="url(#eqFill)" />
+        <path d={areaD} fill={`url(#${gradId})`} />
         <path d={pathD} fill="none" stroke={strokeColor} strokeWidth="2" />
 
         {activeX !== null && activeY !== null && (

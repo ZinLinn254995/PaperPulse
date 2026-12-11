@@ -9,6 +9,17 @@ import type {
   StrategyConfig,
   Timeframe,
 } from '../types/trading';
+import { DEFAULT_SYMBOLS } from './marketApi';
+
+const VALID_SYMBOLS = new Set<string>(DEFAULT_SYMBOLS.map((s) => s.symbol));
+const VALID_SOURCES = new Set<NonNullable<IndicatorSpec['source']>>([
+  'close',
+  'open',
+  'high',
+  'low',
+  'hl2',
+  'hlc3',
+]);
 
 const BUILTIN_OPERANDS = new Set([
   'close',
@@ -264,13 +275,39 @@ export function parseAndValidateStrategy(rawInput: string): ParseStrategyResult 
         }
 
         const spec: IndicatorSpec = { id, type };
-        if (ind.period !== undefined) spec.period = Math.max(2, Math.min(300, Number(ind.period) || 14));
-        if (ind.fast !== undefined) spec.fast = Math.max(2, Math.min(100, Number(ind.fast) || 12));
-        if (ind.slow !== undefined) spec.slow = Math.max(3, Math.min(200, Number(ind.slow) || 26));
-        if (ind.signal !== undefined) spec.signal = Math.max(2, Math.min(100, Number(ind.signal) || 9));
+        if (ind.period !== undefined) {
+          spec.period = Math.max(2, Math.min(300, Math.round(Number(ind.period) || 14)));
+        }
+        if (ind.fast !== undefined) {
+          spec.fast = Math.max(2, Math.min(100, Math.round(Number(ind.fast) || 12)));
+        }
+        if (ind.slow !== undefined) {
+          spec.slow = Math.max(3, Math.min(200, Math.round(Number(ind.slow) || 26)));
+        }
+        if (type === 'MACD') {
+          const f = spec.fast ?? 12;
+          const s = spec.slow ?? 26;
+          if (s <= f) {
+            spec.fast = Math.min(f, 199);
+            spec.slow = Math.min(200, spec.fast + 1);
+          }
+        }
+        if (ind.signal !== undefined) {
+          spec.signal = Math.max(2, Math.min(100, Math.round(Number(ind.signal) || 9)));
+        }
         if (ind.stdDev !== undefined) spec.stdDev = Math.max(0.5, Math.min(5, Number(ind.stdDev) || 2));
-        if (ind.kPeriod !== undefined) spec.kPeriod = Math.max(2, Math.min(100, Number(ind.kPeriod) || 14));
-        if (ind.dPeriod !== undefined) spec.dPeriod = Math.max(2, Math.min(50, Number(ind.dPeriod) || 3));
+        if (ind.kPeriod !== undefined) {
+          spec.kPeriod = Math.max(2, Math.min(100, Math.round(Number(ind.kPeriod) || 14)));
+        }
+        if (ind.dPeriod !== undefined) {
+          spec.dPeriod = Math.max(2, Math.min(50, Math.round(Number(ind.dPeriod) || 3)));
+        }
+        if (typeof ind.source === 'string') {
+          const cleanSrc = ind.source.trim().toLowerCase() as NonNullable<IndicatorSpec['source']>;
+          if (VALID_SOURCES.has(cleanSrc)) {
+            spec.source = cleanSrc;
+          }
+        }
 
         declaredMap.set(id, type);
         indicators.push(spec);
@@ -312,7 +349,11 @@ export function parseAndValidateStrategy(rawInput: string): ParseStrategyResult 
   const tfRaw =
     typeof root.timeframe === 'string' ? (root.timeframe.trim().toLowerCase() as Timeframe) : undefined;
   const timeframe = tfRaw && VALID_TIMEFRAMES.has(tfRaw) ? tfRaw : undefined;
-  const symbol = typeof root.symbol === 'string' && root.symbol.trim() ? root.symbol.trim().toUpperCase() : undefined;
+  const rawSymbol =
+    typeof root.symbol === 'string' && root.symbol.trim()
+      ? root.symbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
+      : undefined;
+  const symbol = rawSymbol && VALID_SYMBOLS.has(rawSymbol) ? rawSymbol : undefined;
 
   let allowedRegimes: MarketRegimeId[] | undefined;
   if (root.allowedRegimes !== undefined && root.allowedRegimes !== null) {

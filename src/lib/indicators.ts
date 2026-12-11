@@ -26,28 +26,30 @@ function getSourceSeries(candles: Candle[], source: IndicatorSpec['source'] = 'c
 }
 
 export function calcSMA(values: number[], period: number): (number | null)[] {
+  const p = Math.max(1, Math.round(period));
   const out: (number | null)[] = new Array(values.length).fill(null);
-  if (period <= 0 || values.length < period) return out;
+  if (values.length < p) return out;
   let sum = 0;
   for (let i = 0; i < values.length; i++) {
     sum += values[i];
-    if (i >= period) sum -= values[i - period];
-    if (i >= period - 1) out[i] = sum / period;
+    if (i >= p) sum -= values[i - p];
+    if (i >= p - 1) out[i] = sum / p;
   }
   return out;
 }
 
 export function calcEMA(values: number[], period: number): (number | null)[] {
+  const p = Math.max(1, Math.round(period));
   const out: (number | null)[] = new Array(values.length).fill(null);
-  if (period <= 0 || values.length < period) return out;
+  if (values.length < p) return out;
 
   let seed = 0;
-  for (let i = 0; i < period; i++) seed += values[i];
-  let ema = seed / period;
-  out[period - 1] = ema;
+  for (let i = 0; i < p; i++) seed += values[i];
+  let ema = seed / p;
+  out[p - 1] = ema;
 
-  const k = 2 / (period + 1);
-  for (let i = period; i < values.length; i++) {
+  const k = 2 / (p + 1);
+  for (let i = p; i < values.length; i++) {
     ema = values[i] * k + ema * (1 - k);
     out[i] = ema;
   }
@@ -55,35 +57,39 @@ export function calcEMA(values: number[], period: number): (number | null)[] {
 }
 
 export function calcRSI(values: number[], period = 14): (number | null)[] {
+  const p = Math.max(1, Math.round(period));
   const out: (number | null)[] = new Array(values.length).fill(null);
-  if (values.length <= period) return out;
+  if (values.length <= p) return out;
 
   let gainSum = 0;
   let lossSum = 0;
-  for (let i = 1; i <= period; i++) {
+  for (let i = 1; i <= p; i++) {
     const diff = values[i] - values[i - 1];
     if (diff >= 0) gainSum += diff;
     else lossSum += -diff;
   }
 
-  let avgGain = gainSum / period;
-  let avgLoss = lossSum / period;
-  out[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+  let avgGain = gainSum / p;
+  let avgLoss = lossSum / p;
+  out[p] = avgLoss === 0 ? (avgGain === 0 ? 50 : 100) : 100 - 100 / (1 + avgGain / avgLoss);
 
-  for (let i = period + 1; i < values.length; i++) {
+  for (let i = p + 1; i < values.length; i++) {
     const diff = values[i] - values[i - 1];
     const gain = diff > 0 ? diff : 0;
     const loss = diff < 0 ? -diff : 0;
-    avgGain = (avgGain * (period - 1) + gain) / period;
-    avgLoss = (avgLoss * (period - 1) + loss) / period;
-    out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    avgGain = (avgGain * (p - 1) + gain) / p;
+    avgLoss = (avgLoss * (p - 1) + loss) / p;
+    out[i] = avgLoss === 0 ? (avgGain === 0 ? 50 : 100) : 100 - 100 / (1 + avgGain / avgLoss);
   }
   return out;
 }
 
 export function calcMACD(values: number[], fast = 12, slow = 26, signalPeriod = 9) {
-  const fastEma = calcEMA(values, fast);
-  const slowEma = calcEMA(values, slow);
+  const f = Math.max(1, Math.round(fast));
+  const s = Math.max(f + 1, Math.round(slow));
+  const sig = Math.max(1, Math.round(signalPeriod));
+  const fastEma = calcEMA(values, f);
+  const slowEma = calcEMA(values, s);
   const macdLine: (number | null)[] = values.map((_, i) =>
     fastEma[i] !== null && slowEma[i] !== null ? fastEma[i]! - slowEma[i]! : null
   );
@@ -91,9 +97,9 @@ export function calcMACD(values: number[], fast = 12, slow = 26, signalPeriod = 
   // Compute EMA over valid macd values
   const signalLine: (number | null)[] = new Array(values.length).fill(null);
   const validStart = macdLine.findIndex((v) => v !== null);
-  if (validStart !== -1 && values.length - validStart >= signalPeriod) {
+  if (validStart !== -1 && values.length - validStart >= sig) {
     const macdSlice = macdLine.slice(validStart).map((v) => v ?? 0);
-    const sigSlice = calcEMA(macdSlice, signalPeriod);
+    const sigSlice = calcEMA(macdSlice, sig);
     for (let i = 0; i < sigSlice.length; i++) {
       signalLine[validStart + i] = sigSlice[i];
     }
@@ -107,19 +113,20 @@ export function calcMACD(values: number[], fast = 12, slow = 26, signalPeriod = 
 }
 
 export function calcBollingerBands(values: number[], period = 20, stdDevMult = 2) {
-  const middle = calcSMA(values, period);
+  const p = Math.max(1, Math.round(period));
+  const middle = calcSMA(values, p);
   const upper: (number | null)[] = new Array(values.length).fill(null);
   const lower: (number | null)[] = new Array(values.length).fill(null);
 
-  for (let i = period - 1; i < values.length; i++) {
+  for (let i = p - 1; i < values.length; i++) {
     const mean = middle[i];
     if (mean === null) continue;
     let sqSum = 0;
-    for (let j = i - period + 1; j <= i; j++) {
+    for (let j = i - p + 1; j <= i; j++) {
       const d = values[j] - mean;
       sqSum += d * d;
     }
-    const std = Math.sqrt(sqSum / period);
+    const std = Math.sqrt(sqSum / p);
     upper[i] = mean + stdDevMult * std;
     lower[i] = mean - stdDevMult * std;
   }
@@ -128,8 +135,9 @@ export function calcBollingerBands(values: number[], period = 20, stdDevMult = 2
 }
 
 export function calcATR(candles: Candle[], period = 14): (number | null)[] {
+  const p = Math.max(1, Math.round(period));
   const out: (number | null)[] = new Array(candles.length).fill(null);
-  if (candles.length <= period) return out;
+  if (candles.length <= p) return out;
 
   const tr: number[] = candles.map((c, i) => {
     if (i === 0) return c.high - c.low;
@@ -138,23 +146,25 @@ export function calcATR(candles: Candle[], period = 14): (number | null)[] {
   });
 
   let sum = 0;
-  for (let i = 1; i <= period; i++) sum += tr[i];
-  let atr = sum / period;
-  out[period] = atr;
+  for (let i = 1; i <= p; i++) sum += tr[i];
+  let atr = sum / p;
+  out[p] = atr;
 
-  for (let i = period + 1; i < candles.length; i++) {
-    atr = (atr * (period - 1) + tr[i]) / period;
+  for (let i = p + 1; i < candles.length; i++) {
+    atr = (atr * (p - 1) + tr[i]) / p;
     out[i] = atr;
   }
   return out;
 }
 
 export function calcStochastic(candles: Candle[], kPeriod = 14, dPeriod = 3) {
+  const kp = Math.max(1, Math.round(kPeriod));
+  const dp = Math.max(1, Math.round(dPeriod));
   const kLine: (number | null)[] = new Array(candles.length).fill(null);
-  for (let i = kPeriod - 1; i < candles.length; i++) {
+  for (let i = kp - 1; i < candles.length; i++) {
     let highest = -Infinity;
     let lowest = Infinity;
-    for (let j = i - kPeriod + 1; j <= i; j++) {
+    for (let j = i - kp + 1; j <= i; j++) {
       if (candles[j].high > highest) highest = candles[j].high;
       if (candles[j].low < lowest) lowest = candles[j].low;
     }
@@ -163,28 +173,29 @@ export function calcStochastic(candles: Candle[], kPeriod = 14, dPeriod = 3) {
   }
 
   const dLine: (number | null)[] = new Array(candles.length).fill(null);
-  for (let i = kPeriod - 1 + dPeriod - 1; i < candles.length; i++) {
+  for (let i = kp - 1 + dp - 1; i < candles.length; i++) {
     let sum = 0;
     let valid = true;
-    for (let j = i - dPeriod + 1; j <= i; j++) {
+    for (let j = i - dp + 1; j <= i; j++) {
       if (kLine[j] === null) {
         valid = false;
         break;
       }
       sum += kLine[j]!;
     }
-    if (valid) dLine[i] = sum / dPeriod;
+    if (valid) dLine[i] = sum / dp;
   }
 
   return { k: kLine, d: dLine };
 }
 
 export function calcRollingVWAP(candles: Candle[], period = 20): (number | null)[] {
+  const p = Math.max(1, Math.round(period));
   const out: (number | null)[] = new Array(candles.length).fill(null);
-  for (let i = period - 1; i < candles.length; i++) {
+  for (let i = p - 1; i < candles.length; i++) {
     let tpVolSum = 0;
     let volSum = 0;
-    for (let j = i - period + 1; j <= i; j++) {
+    for (let j = i - p + 1; j <= i; j++) {
       const tp = (candles[j].high + candles[j].low + candles[j].close) / 3;
       tpVolSum += tp * candles[j].volume;
       volSum += candles[j].volume;
@@ -195,14 +206,16 @@ export function calcRollingVWAP(candles: Candle[], period = 20): (number | null)
 }
 
 export function calcDonchian(candles: Candle[], period = 20) {
+  const p = Math.max(1, Math.round(period));
   const upper: (number | null)[] = new Array(candles.length).fill(null);
   const lower: (number | null)[] = new Array(candles.length).fill(null);
   const middle: (number | null)[] = new Array(candles.length).fill(null);
 
-  for (let i = period - 1; i < candles.length; i++) {
+  // Strictly causal breakout channel: high/low of the prior `p` completed bars [i - p .. i - 1]
+  for (let i = p; i < candles.length; i++) {
     let hi = -Infinity;
     let lo = Infinity;
-    for (let j = i - period + 1; j <= i; j++) {
+    for (let j = i - p; j < i; j++) {
       if (candles[j].high > hi) hi = candles[j].high;
       if (candles[j].low < lo) lo = candles[j].low;
     }

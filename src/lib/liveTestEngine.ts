@@ -32,7 +32,7 @@ export function computeRequiredCandleLimit(session: LiveTestSession, now = Date.
   const elapsedMs = Math.max(0, endTime - session.startedAt);
   const elapsedBars = Math.ceil(elapsedMs / intervalMs) + 4;
   // 200 warmup bars so EMA200 / RSI / MACD / BB are fully accurate at startedAt
-  return Math.min(1000, Math.max(250, elapsedBars + 200));
+  return Math.min(5000, Math.max(250, elapsedBars + 200));
 }
 
 export function formatElapsedDuration(ms: number): string {
@@ -57,15 +57,24 @@ export function evaluateLiveTestSession(
 ): LiveTestEvaluation {
   const initialCapital = Math.max(10, session.initialCapital);
   const feeRate = Math.max(0, session.feePct) / 100;
+  const slipRate = Math.max(0, session.slippagePct ?? 0.05) / 100;
   const leverage = normalizeLeverage(session.leverage);
   const intervalMs = getIntervalMs(session.timeframe);
   const endTime = session.status === 'stopped' && session.stoppedAt ? session.stoppedAt : now;
   const elapsedMs = Math.max(0, endTime - session.startedAt);
 
-  // Filter candles up to endTime without mutating rawCandles
-  const workingCandles: Candle[] = rawCandles
-    .filter((c) => c.time <= endTime)
-    .map((c) => ({ ...c }));
+  // Filter candles up to endTime without mutating rawCandles.
+  // For stopped sessions, exclude the partially open candle at stoppedAt so historical PnL never drifts
+  // as that candle continues forming after the user stopped the session.
+  const filteredRaw =
+    session.status === 'stopped' && session.stoppedAt
+      ? (() => {
+          const closedByStop = rawCandles.filter((c) => c.time + intervalMs <= endTime);
+          return closedByStop.length >= 2 ? closedByStop : rawCandles.filter((c) => c.time <= endTime);
+        })()
+      : rawCandles.filter((c) => c.time <= endTime);
+
+  const workingCandles: Candle[] = filteredRaw.map((c) => ({ ...c }));
 
   // Patch the active forming candle with real-time ticker price while running
   if (
@@ -149,12 +158,17 @@ export function evaluateLiveTestSession(
 
   const closePosition = (
     pos: ActiveLivePos,
-    exitPrice: number,
+    rawExitPrice: number,
     exitTime: number,
     exitIndex: number,
     reason: ExitReason
   ) => {
     const isLiquidation = reason === 'Liquidated';
+    const exitPrice = isLiquidation
+      ? rawExitPrice
+      : pos.side === 'long'
+        ? rawExitPrice * (1 - slipRate)
+        : rawExitPrice * (1 + slipRate);
     const exitNotional = pos.quantity * exitPrice;
     const exitFee = exitNotional * feeRate;
     const rawPnl =
@@ -268,11 +282,13 @@ export function evaluateLiveTestSession(
         if (allowedRegimeSet && barRegime && !allowedRegimeSet.has(barRegime)) {
           blockedByRegime += 1;
         } else {
+          const entryFillPrice =
+            session.strategy.side === 'long' ? c.close * (1 + slipRate) : c.close * (1 - slipRate);
           const allocation = cash * (Math.min(100, Math.max(1, positionSizePct)) / 100);
           const margin = allocation / (1 + leverage * feeRate);
           const notional = margin * leverage;
           const entryFee = notional * feeRate;
-          const quantity = c.close > 0 ? notional / c.close : 0;
+          const quantity = entryFillPrice > 0 ? notional / entryFillPrice : 0;
 
           if (quantity > 0 && margin > 1) {
             cash -= margin + entryFee;
@@ -280,18 +296,18 @@ export function evaluateLiveTestSession(
               side: session.strategy.side,
               entryTime: Math.max(c.time, session.startedAt),
               entryIndex: i,
-              entryPrice: c.close,
+              entryPrice: entryFillPrice,
               quantity,
               margin,
               leverage,
               notional,
               entryFee,
               liquidationPrice: computeIsolatedLiquidationPrice(
-                c.close,
+                entryFillPrice,
                 session.strategy.side,
                 leverage
               ),
-              peakPrice: c.close,
+              peakPrice: entryFillPrice,
             };
           }
         }

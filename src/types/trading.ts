@@ -221,6 +221,7 @@ export interface LiveTestSession {
   timeframe: Timeframe;
   initialCapital: number;
   feePct: number;
+  slippagePct?: number;
   leverage?: number;
   startedAt: number;
   stoppedAt?: number;

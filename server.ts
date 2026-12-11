@@ -84,11 +84,28 @@ interface TickerData {
 
 // Simple short-lived cache to stay well under public API rate limits
 const MAX_RANGE_CANDLES = 5000;
+const MAX_KLINE_CACHE_ENTRIES = 200;
+const MAX_TICKER_CACHE_ENTRIES = 50;
 const klineCache = new Map<
   string,
   { expires: number; candles: Candle[]; source: string; capped: boolean }
 >();
 const tickerCache = new Map<string, { expires: number; data: TickerData }>();
+
+function pruneCache<T extends { expires: number }>(cache: Map<string, T>, maxEntries: number): void {
+  if (cache.size < maxEntries) return;
+  const now = Date.now();
+  for (const [key, entry] of cache.entries()) {
+    if (entry.expires <= now) {
+      cache.delete(key);
+    }
+  }
+  while (cache.size >= maxEntries) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) break;
+    cache.delete(oldestKey);
+  }
+}
 
 async function fetchJsonWithTimeout(url: string, timeoutMs = 8000): Promise<unknown> {
   const controller = new AbortController();
@@ -162,13 +179,18 @@ async function fetchKlinesFromBinanceVision(
   }
 
   const chunkSpanMs = 1000 * intervalMs;
-  const totalChunks = Math.max(1, Math.min(5, Math.ceil((resolvedEnd - effectiveStart) / chunkSpanMs)));
+  const maxChunks = Math.ceil(MAX_RANGE_CANDLES / 1000) + 1;
+  const totalChunks = Math.max(
+    1,
+    Math.min(maxChunks, Math.ceil((resolvedEnd - effectiveStart) / chunkSpanMs))
+  );
 
+  // Anchor chunks backward from resolvedEnd so the newest live candles are never dropped
   const chunkPromises: Promise<Candle[]>[] = [];
   for (let i = 0; i < totalChunks; i++) {
-    const chunkStart = effectiveStart + i * chunkSpanMs;
-    const chunkEnd = Math.min(resolvedEnd, chunkStart + chunkSpanMs - 1);
-    if (chunkStart > resolvedEnd) break;
+    const chunkEnd = resolvedEnd - i * chunkSpanMs;
+    const chunkStart = Math.max(effectiveStart, chunkEnd - chunkSpanMs + 1);
+    if (chunkEnd < effectiveStart) break;
     chunkPromises.push(fetchBinanceKlineBatch(symbol, interval, 1000, chunkStart, chunkEnd));
   }
 
@@ -415,6 +437,7 @@ async function startServer() {
         }
       }
 
+      pruneCache(klineCache, MAX_KLINE_CACHE_ENTRIES);
       klineCache.set(cacheKey, { expires: Date.now() + ttlMs, candles, source, capped });
       res.json({
         symbol: meta.symbol,
@@ -451,6 +474,7 @@ async function startServer() {
       } catch {
         data = await fetchTickerFromCoinbase(meta);
       }
+      pruneCache(tickerCache, MAX_TICKER_CACHE_ENTRIES);
       tickerCache.set(meta.symbol, { expires: Date.now() + 1500, data });
       res.json(data);
     } catch (err) {

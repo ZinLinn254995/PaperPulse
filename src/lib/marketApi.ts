@@ -137,19 +137,22 @@ export function formatPrice(value: number | null | undefined): string {
 }
 
 export function formatUsd(value: number, showSign = false): string {
-  const absStr = Math.abs(value).toLocaleString('en-US', {
+  if (!Number.isFinite(value)) return '$0.00';
+  const normalized = Math.abs(value) < 0.005 ? 0 : value;
+  const absStr = Math.abs(normalized).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  if (value < 0) return `-$${absStr}`;
-  if (showSign && value > 0) return `+$${absStr}`;
+  if (normalized < 0) return `-$${absStr}`;
+  if (showSign && normalized > 0) return `+$${absStr}`;
   return `$${absStr}`;
 }
 
 export function formatPct(value: number, showSign = true): string {
   if (!Number.isFinite(value)) return '0.00%';
-  const sign = showSign && value > 0 ? '+' : '';
-  return `${sign}${value.toFixed(2)}%`;
+  const normalized = Math.abs(value) < 0.005 ? 0 : value;
+  const sign = showSign && normalized > 0 ? '+' : '';
+  return `${sign}${normalized.toFixed(2)}%`;
 }
 
 export function formatTimestamp(ms: number, includeDate = true): string {

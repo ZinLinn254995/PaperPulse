@@ -27,6 +27,7 @@ interface LiveTestModalProps {
   defaultTimeframe: Timeframe;
   defaultCapital: number;
   defaultFeePct: number;
+  defaultSlippagePct?: number;
   defaultLeverage?: number;
   onCreate: (session: LiveTestSession) => void;
   lang: AppLang;
@@ -44,6 +45,7 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
   defaultTimeframe,
   defaultCapital,
   defaultFeePct,
+  defaultSlippagePct = 0.05,
   defaultLeverage = 1,
   onCreate,
   lang,
@@ -62,6 +64,7 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
   const [timeframe, setTimeframe] = useState<Timeframe>(defaultTimeframe);
   const [capitalInput, setCapitalInput] = useState<string>(String(defaultCapital));
   const [feeInput, setFeeInput] = useState<string>(String(defaultFeePct));
+  const [slipInput, setSlipInput] = useState<string>(String(defaultSlippagePct));
   const [leverage, setLeverage] = useState<number>(() => normalizeLeverage(defaultLeverage));
 
   useEffect(() => {
@@ -71,6 +74,7 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
     setTimeframe(activeStrategy.timeframe || defaultTimeframe);
     setCapitalInput(String(defaultCapital));
     setFeeInput(String(defaultFeePct));
+    setSlipInput(String(defaultSlippagePct));
     setLeverage(normalizeLeverage(defaultLeverage));
   }, [
     open,
@@ -79,6 +83,7 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
     defaultTimeframe,
     defaultCapital,
     defaultFeePct,
+    defaultSlippagePct,
     defaultLeverage,
   ]);
 
@@ -107,6 +112,7 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
 
   const parsedCapital = Math.max(10, Number(capitalInput) || 100);
   const parsedFee = Math.max(0, Math.min(2, Number(feeInput) || 0));
+  const parsedSlip = Math.max(0, Math.min(1, Number(slipInput) || 0));
 
   const handleSelectLeverage = (nextLev: number) => {
     const normalized = normalizeLeverage(nextLev);
@@ -126,6 +132,7 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
       timeframe,
       initialCapital: parsedCapital,
       feePct: parsedFee,
+      slippagePct: parsedSlip,
       leverage,
       startedAt: Date.now(),
       status: 'running',
@@ -264,16 +271,34 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-slate-500">{t(lang, 'fee')}</label>
-              <input
-                type="number"
-                min={0}
-                max={2}
-                step={0.01}
-                value={feeInput}
-                onChange={(e) => setFeeInput(e.target.value)}
-                className="w-full h-9 px-2.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-              />
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-slate-500">
+                    {t(lang, 'fee')}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={2}
+                    step={0.01}
+                    value={feeInput}
+                    onChange={(e) => setFeeInput(e.target.value)}
+                    className="w-full h-9 px-2 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-slate-500">Slip (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={slipInput}
+                    onChange={(e) => setSlipInput(e.target.value)}
+                    className="w-full h-9 px-2 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
               <div className="flex items-center gap-1">
                 {FEE_PRESETS.map((fee) => (
                   <button
@@ -282,7 +307,7 @@ export const LiveTestModal: React.FC<LiveTestModalProps> = ({
                     onClick={() => setFeeInput(String(fee))}
                     className="flex-1 py-1 text-[10px] font-mono rounded border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
-                    {fee}%
+                    Fee {fee}%
                   </button>
                 ))}
               </div>
