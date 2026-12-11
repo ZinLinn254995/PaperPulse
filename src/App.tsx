@@ -6,6 +6,7 @@ import {
   Bookmark,
   BookmarkPlus,
   Check,
+  ChevronDown,
   ClipboardPaste,
   Code2,
   Compass,
@@ -14,7 +15,7 @@ import {
   Moon,
   Play,
   RefreshCw,
-  SlidersHorizontal,
+  Sparkles,
   Sun,
 } from 'lucide-react';
 import type {
@@ -175,7 +176,7 @@ export default function App() {
   const [stressCompleted, setStressCompleted] = useState<number>(0);
 
   // Clean popovers & dialogs
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aiMenuOpen, setAiMenuOpen] = useState(false);
   const [promptDialogOpen, setPromptDialogOpen] = useState(false);
   const [pasteDialogOpen, setPasteDialogOpen] = useState(false);
   const [reportDialogOpen, setReportDialogOpen] = useState(false);
@@ -184,23 +185,47 @@ export default function App() {
   const [copiedReport, setCopiedReport] = useState(false);
   const [copiedStrategyJson, setCopiedStrategyJson] = useState(false);
 
-  const settingsRef = useRef<HTMLDivElement>(null);
+  // Local text drafts for inline simulation inputs so editing never jumps mid-keystroke
+  const [capitalInput, setCapitalInput] = useState<string>(() => String(initialCapital));
+  const [feeInput, setFeeInput] = useState<string>(() => String(feePct));
+  const [slipInput, setSlipInput] = useState<string>(() => String(slippagePct));
+
+  useEffect(() => {
+    setCapitalInput((prev) => (Number(prev) === initialCapital ? prev : String(initialCapital)));
+  }, [initialCapital]);
+
+  useEffect(() => {
+    setFeeInput((prev) => (Number(prev) === feePct ? prev : String(feePct)));
+  }, [feePct]);
+
+  useEffect(() => {
+    setSlipInput((prev) => (Number(prev) === slippagePct ? prev : String(slippagePct)));
+  }, [slippagePct]);
+
+  const aiMenuRef = useRef<HTMLDivElement>(null);
   const historyAbortRef = useRef<AbortController | null>(null);
   const historyRequestIdRef = useRef<number>(0);
   const stressAbortRef = useRef<AbortController | null>(null);
   const stressRunIdRef = useRef<number>(0);
 
-  // Close settings popover on outside click
+  // Close AI Workflow popover on outside click or Escape
   useEffect(() => {
-    if (!settingsOpen) return;
+    if (!aiMenuOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
-        setSettingsOpen(false);
+      if (aiMenuRef.current && !aiMenuRef.current.contains(e.target as Node)) {
+        setAiMenuOpen(false);
       }
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAiMenuOpen(false);
+    };
     window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
-  }, [settingsOpen]);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [aiMenuOpen]);
 
   // Sync theme & storage
   useEffect(() => {
@@ -819,124 +844,259 @@ export default function App() {
           <div className="space-y-3">
             {/* UNIFIED BACKTEST WORKBENCH */}
             <section className="border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-[#111824] overflow-hidden">
-              {/* Row 1: Active Strategy Identity & Primary Actions */}
-              <div className="px-3.5 sm:px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-                <div className="flex items-start lg:items-center justify-between lg:justify-start gap-2.5 min-w-0">
-                  <div className="min-w-0 flex-1 lg:flex-initial space-y-0.5">
-                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words sm:truncate">
-                      {activeStrategy.name}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs font-mono text-slate-500 tabular-nums">
-                      <span
-                        className={
-                          activeStrategy.side === 'long'
-                            ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                            : 'text-rose-600 dark:text-rose-400 font-semibold'
-                        }
-                      >
-                        {activeStrategy.side.toUpperCase()}
-                      </span>
-                      {activeStrategy.risk.stopLossPct !== undefined && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>SL {activeStrategy.risk.stopLossPct}%</span>
-                        </>
-                      )}
-                      {activeStrategy.risk.takeProfitPct !== undefined ? (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>TP {activeStrategy.risk.takeProfitPct}%</span>
-                        </>
-                      ) : activeStrategy.risk.trailingStopPct !== undefined ? (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>TS {activeStrategy.risk.trailingStopPct}%</span>
-                        </>
-                      ) : null}
-                      {activeAllowedRegimes && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span
-                            className="text-blue-600 dark:text-blue-400 font-medium"
-                            title="Active Market Regime Entry Guard"
-                          >
-                            Guard: {formatRegimeGuardShort(activeAllowedRegimes)}
-                          </span>
-                        </>
-                      )}
-                    </div>
+              {/* Row 1: Active Strategy Identity & Consolidated Actions */}
+              <div
+                ref={aiMenuRef}
+                className="relative px-3.5 sm:px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3"
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words sm:truncate">
+                    {activeStrategy.name}
                   </div>
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs font-mono text-slate-500 tabular-nums">
+                    <span
+                      className={
+                        activeStrategy.side === 'long'
+                          ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                          : 'text-rose-600 dark:text-rose-400 font-semibold'
+                      }
+                    >
+                      {activeStrategy.side.toUpperCase()}
+                    </span>
+                    {activeStrategy.risk.stopLossPct !== undefined && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>SL {activeStrategy.risk.stopLossPct}%</span>
+                      </>
+                    )}
+                    {activeStrategy.risk.takeProfitPct !== undefined ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>TP {activeStrategy.risk.takeProfitPct}%</span>
+                      </>
+                    ) : activeStrategy.risk.trailingStopPct !== undefined ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>TS {activeStrategy.risk.trailingStopPct}%</span>
+                      </>
+                    ) : null}
+                    {activeAllowedRegimes && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          className="text-blue-600 dark:text-blue-400 font-medium"
+                          title="Active Market Regime Entry Guard"
+                        >
+                          Guard: {formatRegimeGuardShort(activeAllowedRegimes)}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
 
+                {/* Consolidated Action Bar: Save + AI Workflow + Primary Live Test */}
+                <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto shrink-0">
                   <button
                     type="button"
-                    onClick={() =>
-                      handleSaveToLibrary(activeStrategy, JSON.stringify(activeStrategy, null, 2))
-                    }
-                    className={`inline-flex items-center justify-center h-8 w-8 sm:h-7 sm:w-7 rounded-md border transition-colors shrink-0 cursor-pointer ${
+                    onClick={() => {
+                      setAiMenuOpen(false);
+                      handleSaveToLibrary(activeStrategy, JSON.stringify(activeStrategy, null, 2));
+                    }}
+                    className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 sm:h-8 sm:w-auto sm:px-2.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       isActiveSaved
                         ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-[#162032] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                     title={isActiveSaved ? t(lang, 'savedLabel') : t(lang, 'saveLibrary')}
                     aria-label={isActiveSaved ? t(lang, 'savedLabel') : t(lang, 'saveLibrary')}
                   >
                     {isActiveSaved ? (
-                      <Check className="w-3.5 h-3.5" />
+                      <Check className="w-3.5 h-3.5 shrink-0" />
                     ) : (
-                      <BookmarkPlus className="w-3.5 h-3.5" />
+                      <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
                     )}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto shrink-0">
-                  {/* Split Copy AI Prompt | View Prompt */}
-                  <div className="col-span-2 order-2 sm:order-1 inline-flex items-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] overflow-hidden w-full sm:w-auto shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleCopyPrompt}
-                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 sm:px-2.5 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      {copiedPrompt ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-                      )}
-                      <span>{copiedPrompt ? t(lang, 'copied') : t(lang, 'copyPrompt')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPromptDialogOpen(true)}
-                      className="inline-flex items-center justify-center h-9 sm:h-8 px-3 sm:px-2 border-l border-slate-300 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
-                      title={t(lang, 'viewPrompt')}
-                      aria-label={t(lang, 'viewPrompt')}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Primary CTA: Paste Strategy */}
-                  <button
-                    type="button"
-                    onClick={() => openPasteDialog(true)}
-                    className="order-1 sm:order-2 inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 text-xs font-semibold rounded-md bg-blue-600 hover:bg-blue-700 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
-                    <span>{t(lang, 'pasteStrategy')}</span>
+                    <span className="hidden sm:inline">
+                      {isActiveSaved ? t(lang, 'savedLabel') : 'Save'}
+                    </span>
                   </button>
 
-                  {/* Outlined Live Test */}
                   <button
                     type="button"
-                    onClick={() => setLiveTestModalOpen(true)}
-                    className="order-1 sm:order-3 inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 sm:px-2.5 text-xs font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#162032] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    onClick={() => setAiMenuOpen((o) => !o)}
+                    aria-expanded={aiMenuOpen}
+                    aria-haspopup="dialog"
+                    className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      aiMenuOpen
+                        ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                        : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-[#162032] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
                   >
-                    <Play className="w-3 h-3 text-emerald-500 fill-current shrink-0" />
+                    <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <span>AI Workflow</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 shrink-0 ${
+                        aiMenuOpen ? 'rotate-180 text-blue-500' : ''
+                      }`}
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAiMenuOpen(false);
+                      setLiveTestModalOpen(true);
+                    }}
+                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3.5 text-xs font-semibold rounded-md bg-blue-600 hover:bg-blue-700 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Play className="w-3 h-3 fill-current shrink-0" />
                     <span>{t(lang, 'liveTestPage')}</span>
                   </button>
                 </div>
+
+                {/* Unified 3-Step External AI Workflow Popover */}
+                {aiMenuOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="External AI Workflow"
+                    className="absolute top-full left-3.5 right-3.5 sm:left-auto sm:right-4 mt-1.5 sm:w-[360px] z-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2B] shadow-2xl shadow-slate-950/20 dark:shadow-black/60 overflow-hidden"
+                  >
+                    <div className="px-3.5 py-2.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0D131D]/70">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        External AI Workflow
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        Build, import & refine strategies with ChatGPT, Claude, or Gemini
+                      </div>
+                    </div>
+
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                      {/* Step 1: Prompt */}
+                      <div className="p-3.5 space-y-2">
+                        <div className="flex items-start gap-2.5">
+                          <span className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300 shrink-0">
+                            1
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              Generate with AI
+                            </div>
+                            <div className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                              Copy schema prompt so your AI outputs ready-to-run strategy JSON
+                            </div>
+                          </div>
+                        </div>
+                        <div className="pl-7 flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={handleCopyPrompt}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 h-8 px-2.5 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            {copiedPrompt ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                            )}
+                            <span>{copiedPrompt ? t(lang, 'copied') : t(lang, 'copyPrompt')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAiMenuOpen(false);
+                              setPromptDialogOpen(true);
+                            }}
+                            className="inline-flex items-center justify-center gap-1 h-8 px-2.5 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            title={t(lang, 'viewPrompt')}
+                          >
+                            <Eye className="w-3.5 h-3.5 shrink-0" />
+                            <span>View</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Step 2: Import JSON */}
+                      <div className="p-3.5 space-y-2">
+                        <div className="flex items-start gap-2.5">
+                          <span className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-600/10 text-[11px] font-mono font-semibold text-blue-600 dark:text-blue-400 shrink-0">
+                            2
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              Import Strategy JSON
+                            </div>
+                            <div className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                              Paste JSON from your AI to test on live historical candles
+                            </div>
+                          </div>
+                        </div>
+                        <div className="pl-7">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAiMenuOpen(false);
+                              openPasteDialog(true);
+                            }}
+                            className="w-full inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-md bg-blue-600 hover:bg-blue-700 text-white transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t(lang, 'pasteStrategy')}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Step 3: Export Backtest Report */}
+                      <div className="p-3.5 space-y-2">
+                        <div className="flex items-start gap-2.5">
+                          <span className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300 shrink-0">
+                            3
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              Optimize with Report
+                            </div>
+                            <div className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                              Copy backtest metrics, regime & multi-coin results to ask AI for improvements
+                            </div>
+                          </div>
+                        </div>
+                        <div className="pl-7 flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={handleCopyReport}
+                            disabled={loading || !isCandlesSynced}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 h-8 px-2.5 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            {copiedReport ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                            )}
+                            <span>
+                              {copiedReport
+                                ? t(lang, 'copiedBacktestResult')
+                                : t(lang, 'copyBacktestResult')}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAiMenuOpen(false);
+                              setReportDialogOpen(true);
+                            }}
+                            disabled={loading || !isCandlesSynced}
+                            className="inline-flex items-center justify-center gap-1 h-8 px-2.5 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            title={t(lang, 'previewAiReport')}
+                          >
+                            <Eye className="w-3.5 h-3.5 shrink-0" />
+                            <span>View</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Row 2: Compact Market & Backtest Controls */}
+              {/* Row 2: Pure Market & Simulation Controls (Consistent with Strategy Finder) */}
               <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D131D]/60 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2">
                 <div className="flex flex-col md:flex-row md:items-center gap-2 min-w-0 w-full xl:w-auto">
                   <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 w-full md:flex-1 xl:w-auto xl:flex-initial">
@@ -977,126 +1137,144 @@ export default function App() {
                   />
                 </div>
 
-                <div className="flex items-center gap-2 w-full xl:w-auto shrink-0">
-                  {/* Settings Popover */}
-                  <div className="relative shrink-0" ref={settingsRef}>
-                    <button
-                      type="button"
-                      onClick={() => setSettingsOpen((o) => !o)}
-                      className="inline-flex items-center justify-center gap-1.5 h-9 lg:h-8 px-2.5 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-200 lg:text-slate-600 lg:dark:text-slate-300 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] xl:bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
-                      title={`Capital $${initialCapital} · Fee ${feePct}% · Slippage ${slippagePct}%`}
+                {/* Inline Simulation Parameters (Capital | Fee | Slip) + Refresh */}
+                <div className="flex items-center gap-1.5 sm:gap-2 w-full xl:w-auto shrink-0">
+                  <div className="grid grid-cols-3 xl:inline-flex flex-1 xl:flex-initial items-center h-9 lg:h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] overflow-hidden focus-within:border-blue-500 divide-x divide-slate-200 dark:divide-slate-700/80 xl:divide-x-0">
+                    <label
+                      className="flex xl:inline-flex items-center justify-between xl:justify-start gap-1 h-full px-1.5 sm:px-2.5 text-xs cursor-text min-w-0"
+                      title="Initial simulation capital ($)"
                     >
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span className="sm:hidden">
-                        {initialCapital >= 1000
-                          ? `$${(initialCapital / 1000).toFixed(initialCapital % 1000 === 0 ? 0 : 1)}k`
-                          : `$${initialCapital}`}
+                      <span className="text-[11px] font-medium text-slate-500 select-none shrink-0">
+                        <span className="sm:hidden xl:inline">Cap</span>
+                        <span className="hidden sm:inline xl:hidden">Capital</span>
                       </span>
-                      <span className="hidden sm:inline">
-                        {initialCapital >= 1000
-                          ? `$${(initialCapital / 1000).toFixed(initialCapital % 1000 === 0 ? 0 : 1)}k`
-                          : `$${initialCapital}`}{' '}
-                        · {feePct}% / {slippagePct}%
-                      </span>
-                    </button>
-
-                    {settingsOpen && (
-                      <div className="absolute left-0 xl:left-auto xl:right-0 mt-2 w-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131C2B] shadow-xl p-3.5 space-y-3 z-30">
-                        <div className="grid grid-cols-3 gap-2">
-                          <div className="space-y-1">
-                            <label className="block text-[11px] font-medium text-slate-500 whitespace-nowrap">
-                              Capital ($)
-                            </label>
-                            <input
-                              type="number"
-                              min={10}
-                              step={50}
-                              value={initialCapital}
-                              onChange={(e) =>
-                                setInitialCapital(Math.max(10, Number(e.target.value) || 100))
-                              }
-                              className="w-full h-8 px-2 text-xs font-mono tabular-nums rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="block text-[11px] font-medium text-slate-500 whitespace-nowrap">
-                              {t(lang, 'fee')}
-                            </label>
-                            <input
-                              type="number"
-                              min={0}
-                              max={2}
-                              step={0.05}
-                              value={feePct}
-                              onChange={(e) =>
-                                setFeePct(Math.max(0, Math.min(2, Number(e.target.value) || 0)))
-                              }
-                              className="w-full h-8 px-2 text-xs font-mono tabular-nums rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="block text-[11px] font-medium text-slate-500 whitespace-nowrap">
-                              Slip (%)
-                            </label>
-                            <input
-                              type="number"
-                              min={0}
-                              max={1}
-                              step={0.01}
-                              value={slippagePct}
-                              onChange={(e) =>
-                                setSlippagePct(
-                                  Math.max(0, Math.min(1, Number(e.target.value) || 0))
-                                )
-                              }
-                              className="w-full h-8 px-2 text-xs font-mono tabular-nums rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D131D] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-                            />
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            loadHistory();
-                            setSettingsOpen(false);
+                      <span className="inline-flex items-center gap-0.5 shrink-0">
+                        <span className="text-[11px] font-mono text-slate-400 select-none">$</span>
+                        <input
+                          type="number"
+                          min={10}
+                          step={50}
+                          value={capitalInput}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setCapitalInput(raw);
+                            if (raw.trim() === '') return;
+                            const val = Number(raw);
+                            if (Number.isFinite(val) && val >= 10) {
+                              setInitialCapital(val);
+                            }
                           }}
-                          className="w-full inline-flex items-center justify-center gap-1.5 h-8 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                        >
-                          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                          Refresh
-                        </button>
-                      </div>
-                    )}
+                          onBlur={() => {
+                            const val = Number(capitalInput);
+                            const clamped =
+                              Number.isFinite(val) && val >= 10 ? val : Math.max(10, initialCapital);
+                            setInitialCapital(clamped);
+                            setCapitalInput(String(clamped));
+                          }}
+                          aria-label="Initial capital ($)"
+                          className="w-10 sm:w-14 xl:w-12 bg-transparent text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                      </span>
+                    </label>
+
+                    <div
+                      className="hidden xl:block h-4 w-px bg-slate-200 dark:bg-slate-700/80 shrink-0"
+                      aria-hidden="true"
+                    />
+
+                    <label
+                      className="flex xl:inline-flex items-center justify-between xl:justify-start gap-1 h-full px-1.5 sm:px-2.5 text-xs cursor-text min-w-0"
+                      title="Trading fee per side (%)"
+                    >
+                      <span className="text-[11px] font-medium text-slate-500 select-none shrink-0">
+                        Fee
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 shrink-0">
+                        <input
+                          type="number"
+                          min={0}
+                          max={2}
+                          step={0.05}
+                          value={feeInput}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setFeeInput(raw);
+                            if (raw.trim() === '') return;
+                            const val = Number(raw);
+                            if (Number.isFinite(val)) {
+                              setFeePct(Math.max(0, Math.min(2, val)));
+                            }
+                          }}
+                          onBlur={() => {
+                            const val = Number(feeInput);
+                            const clamped = Number.isFinite(val)
+                              ? Math.max(0, Math.min(2, val))
+                              : 0;
+                            setFeePct(clamped);
+                            setFeeInput(String(clamped));
+                          }}
+                          aria-label={t(lang, 'fee')}
+                          className="w-9 sm:w-10 xl:w-9 bg-transparent text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <span className="text-[11px] font-mono text-slate-400 select-none">%</span>
+                      </span>
+                    </label>
+
+                    <div
+                      className="hidden xl:block h-4 w-px bg-slate-200 dark:bg-slate-700/80 shrink-0"
+                      aria-hidden="true"
+                    />
+
+                    <label
+                      className="flex xl:inline-flex items-center justify-between xl:justify-start gap-1 h-full px-1.5 sm:px-2.5 text-xs cursor-text min-w-0"
+                      title="Estimated execution slippage per side (%)"
+                    >
+                      <span className="text-[11px] font-medium text-slate-500 select-none shrink-0">
+                        Slip
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 shrink-0">
+                        <input
+                          type="number"
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          value={slipInput}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setSlipInput(raw);
+                            if (raw.trim() === '') return;
+                            const val = Number(raw);
+                            if (Number.isFinite(val)) {
+                              setSlippagePct(Math.max(0, Math.min(1, val)));
+                            }
+                          }}
+                          onBlur={() => {
+                            const val = Number(slipInput);
+                            const clamped = Number.isFinite(val)
+                              ? Math.max(0, Math.min(1, val))
+                              : 0;
+                            setSlippagePct(clamped);
+                            setSlipInput(String(clamped));
+                          }}
+                          aria-label="Slippage (%)"
+                          className="w-9 sm:w-10 xl:w-9 bg-transparent text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <span className="text-[11px] font-mono text-slate-400 select-none">%</span>
+                      </span>
+                    </label>
                   </div>
 
-                  {/* Split Copy Backtest Result Control */}
-                  <div className="flex xl:inline-flex flex-1 xl:flex-initial items-center h-9 lg:h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] xl:bg-slate-50 xl:dark:bg-[#0D131D] overflow-hidden min-w-0">
-                    <button
-                      type="button"
-                      onClick={handleCopyReport}
-                      disabled={loading || !isCandlesSynced}
-                      className="flex-1 xl:flex-initial inline-flex items-center justify-center gap-1.5 h-full px-3 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap min-w-0 cursor-pointer"
-                    >
-                      {copiedReport ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-                      )}
-                      <span className="truncate">
-                        {copiedReport ? t(lang, 'copiedBacktestResult') : t(lang, 'copyBacktestResult')}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setReportDialogOpen(true)}
-                      disabled={loading || !isCandlesSynced}
-                      className="inline-flex items-center justify-center h-full px-3 xl:px-2.5 border-l border-slate-300 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors shrink-0 cursor-pointer"
-                      title={t(lang, 'previewAiReport')}
-                      aria-label={t(lang, 'previewAiReport')}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={loadHistory}
+                    disabled={loading}
+                    className="inline-flex items-center justify-center gap-1.5 h-9 lg:h-8 w-9 sm:w-auto sm:px-2.5 xl:w-8 xl:px-0 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111824] xl:bg-transparent text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    title="Refresh market candles"
+                    aria-label="Refresh market candles"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
+                    <span className="hidden sm:inline xl:hidden">Refresh</span>
+                  </button>
                 </div>
               </div>
 
