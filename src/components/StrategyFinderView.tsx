@@ -582,26 +582,26 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
               return (
                 <div
                   key={item.id}
-                  className="px-3.5 sm:px-4 py-3.5 space-y-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/25 transition-colors"
+                  className="px-3.5 sm:px-4 py-3.5 sm:py-2.5 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-y-2.5 sm:gap-y-2 sm:gap-x-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/25 transition-colors"
                 >
                   {/* Header: Rank + Full Strategy Title + Validation Status */}
-                  <div className="space-y-1">
-                    <div className="flex items-start justify-between gap-2.5">
+                  <div className="min-w-0 space-y-1 sm:space-y-0.5 sm:col-start-1 sm:row-start-1">
+                    <div className="flex items-start sm:items-center justify-between sm:justify-start gap-2.5 sm:gap-2">
                       <div className="flex items-baseline gap-1.5 min-w-0">
                         <span className="text-[11px] font-mono font-medium text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
                           #{idx + 1}
                         </span>
-                        <span className="text-[13px] sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words">
+                        <span className="text-[13px] sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words sm:truncate">
                           {cleanStrategyDisplayName(item.config.name)}
                         </span>
                       </div>
-                      <div className="shrink-0 pt-0.5">
+                      <div className="shrink-0 pt-0.5 sm:pt-0">
                         {renderValidationBadge(v.status)}
                       </div>
                     </div>
 
                     {/* Full-Width Metadata Line */}
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-mono text-slate-500 tabular-nums leading-relaxed">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-mono text-slate-500 tabular-nums leading-snug">
                       <span
                         className={
                           item.config.side === 'long'
@@ -664,8 +664,8 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Full-Width 6 Aligned Metrics (3x2 mobile, 6x1 tablet) */}
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-x-3 gap-y-2.5 px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-[#0D131D]/80 border border-slate-200/70 dark:border-slate-800/80">
+                  {/* Full-Width 6 Aligned Metrics (3x2 mobile, 6x1 compact tablet) */}
+                  <div className="sm:col-span-2 sm:row-start-2 grid grid-cols-3 sm:grid-cols-6 gap-x-3 gap-y-2 sm:gap-y-0 px-3 py-2.5 sm:py-1.5 rounded-lg sm:rounded-md bg-slate-50 dark:bg-[#0D131D]/80 border border-slate-200/70 dark:border-slate-800/80">
                     <div className="min-w-0">
                       <div className="text-[10px] text-slate-500 truncate">Full Return</div>
                       <div
@@ -724,8 +724,8 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Thumb-Friendly Action Row */}
-                  <div className="flex items-center sm:justify-end gap-2">
+                  {/* Action Controls: Full-width bottom row on Mobile, inline top-right header on Tablet */}
+                  <div className="sm:col-start-2 sm:row-start-1 sm:self-center flex items-center gap-2 sm:gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() =>
@@ -735,36 +735,36 @@ export const StrategyFinderView: React.FC<StrategyFinderViewProps> = ({
                           discoverLimit
                         )
                       }
-                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3.5 text-xs font-semibold rounded-md bg-blue-600/10 hover:bg-blue-600 text-blue-600 dark:text-blue-400 hover:text-white border border-blue-600/20 hover:border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-9 sm:h-7 px-3.5 sm:px-2.5 text-xs sm:text-[11px] font-semibold rounded-md bg-blue-600/10 hover:bg-blue-600 text-blue-600 dark:text-blue-400 hover:text-white border border-blue-600/20 hover:border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                      <BarChart3 className="w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0" />
                       <span>{t(lang, 'backtestPage')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleSaveItem(item.id, item.config)}
-                      className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 sm:gap-1 h-9 sm:h-7 px-3 sm:px-2 text-xs sm:text-[11px] font-medium rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       title={t(lang, 'saveLibrary')}
                       aria-label={t(lang, 'saveLibrary')}
                     >
                       {isSaved ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <Check className="w-3.5 h-3.5 sm:w-3 sm:h-3 text-emerald-500 shrink-0" />
                       ) : (
-                        <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
+                        <BookmarkPlus className="w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0" />
                       )}
                       <span>{isSaved ? 'Saved' : 'Save'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleCopyJson(item.id, item.config)}
-                      className="h-9 w-9 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
+                      className="h-9 w-9 sm:h-7 sm:w-7 inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
                       title="Copy JSON"
                       aria-label="Copy JSON"
                     >
                       {isCopied ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-500" />
+                        <Check className="w-3.5 h-3.5 sm:w-3 sm:h-3 text-emerald-500" />
                       ) : (
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                       )}
                     </button>
                   </div>
